@@ -1770,6 +1770,7 @@ function bvhApply(f){
   }
   const az=new V3().crossVectors(ax,ay),Q0=figure.quaternion;
   const dv=(a,b)=>{const d=b.clone().sub(a);return new V3(d.dot(ax),d.dot(ay),d.dot(az)).normalize().applyQuaternion(Q0)};
+  const bwv=v=>new V3(v.dot(ax),v.dot(ay),v.dot(az)).applyQuaternion(Q0);   // BVH-world vector -> figure world
   const loc=(k,d)=>d.clone().applyQuaternion(jointFrame(k,new Q()).invert());   // world direction -> the joint's parent frame
   opts.guard=false;{const g=$('#oGuard');if(g)g.checked=false}
   const mm=opts.mirror;opts.mirror=false;
@@ -1777,6 +1778,7 @@ function bvhApply(f){
   const mid=jpos('hipL').add(jpos('hipR')).multiplyScalar(.5),dist=(a,b)=>jpos(a).distanceTo(jpos(b));
   const Ln={neck:jpos('neck').distanceTo(mid),head:effHead().distanceTo(jpos('neck'))};
   for(const S of ['L','R'])Ln[S]={u:dist('shoulder'+S,'elbow'+S),f:dist('elbow'+S,'wrist'+S),t:dist('hip'+S,'knee'+S),s:dist('knee'+S,'ankle'+S)};
+  const hq=()=>jointFrame('head',new Q()).multiply(dq.head),hq0=has('head')?hq():null;   // head rotation at the default pose
   /* pelvis tilt: the basis above keeps gravity, so a dropped hip in the BVH has to come from the pelvis joint itself.
      Tilt/turn are searched until the rig's hip line points where the BVH's does (the chest/neck solve below then re-levels the shoulders). */
   {
@@ -1804,9 +1806,38 @@ function bvhApply(f){
     }
     dbgLines.geometry.setAttribute('position',new THREE.Float32BufferAttribute(a,3));dbgLines.visible=true;
   }
+  // Position-only IK cannot see a twist about the spine or a turn of the face, so those are fitted separately.
+  const fitSearch=(vars,cost)=>{
+    let e=cost();
+    for(let st=8;st>.25;){
+      let moved=false;
+      for(const [o,k,lo,hi] of vars)for(const dir of [-1,1]){
+        const old=o[k],nv=clamp(old+dir*st,lo,hi);if(nv===old)continue;
+        o[k]=nv;const e2=cost();if(e2<e-1e-9){e=e2;moved=true}else o[k]=old;
+      }
+      if(!moved)st/=2;
+    }
+    applyPose();
+  };
+  const fitTorso=()=>{   // chest/waist turn so the shoulder line points where the BVH's does
+    if(!has('shoulderL')||!has('shoulderR'))return;
+    const sl=dv(P('shoulderR'),P('shoulderL'));
+    fitSearch([[pose.chest,'turn',-40,40],[pose.lumbar,'turn',-35,35]],()=>{applyPose();return 1-jpos('shoulderL').sub(jpos('shoulderR')).normalize().dot(sl)});
+  };
+  const fitHead=()=>{    // head bend/tilt/turn so its forward and up directions follow the BVH head joint
+    if(!hq0)return;
+    const q=new Q().setFromRotationMatrix(new THREE.Matrix4().extractRotation(W[R.head])),f0=new V3().crossVectors(axR,upR);   // rest world rotations are identity
+    const t1=bwv(f0.clone().applyQuaternion(q)),t2=bwv(upR.clone().applyQuaternion(q));
+    const F0=new V3(0,0,1).applyQuaternion(Q0),U0=new V3(0,1,0).applyQuaternion(Q0),Qd=hq0.clone().invert(),hp=pose.head;
+    fitSearch([[hp,'turn',-50,50],[pose.neck,'turn',-60,60],[hp,'bend',-40,40],[hp,'tilt',-30,30]],()=>{
+      applyPose();const r=hq().multiply(Qd);
+      return (1-F0.clone().applyQuaternion(r).dot(t1))+.5*(1-U0.clone().applyQuaternion(r).dot(t2));
+    });
+  };
   const spine=()=>{
     ikSolve(IKD.chest,mid.clone().addScaledVector(dv(pp,nk),Ln.neck));
-    if(has('head'))ikSolve(IKD.head,jpos('neck').addScaledVector(dv(nk,P('head')),Ln.head));
+    fitTorso();
+    if(has('head')){ikSolve(IKD.head,jpos('neck').addScaledVector(dv(nk,P('head')),Ln.head));fitHead()}
   };
   const seedArm=S=>{
     const s=S==='L'?1:-1,ku='shoulder'+S,p=pose[ku],e=pose['elbow'+S];
