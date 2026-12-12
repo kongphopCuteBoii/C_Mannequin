@@ -471,13 +471,18 @@ function resolveSpec(s,names){
   const r={neg:pick(s.neg),pos:pick(s.pos)};
   return (r.neg||r.pos)?r:fuzzy(s.k,names);
 }
+/* Slider -> morph weight. Measured per-morph reach (max vertex move, % of height): cup_min 1.4, cup_max 5.5, firm_min 1.0, firm_max .5,
+   bust detail morphs 1-2. So "bust -1" did nothing, while bust +1 / firm -1 / height +1 over-stretched the skin (flipped triangles,
+   3-4x edge stretch). Weak positive morphs get extrapolated, the violent ones get a soft ceiling. */
+const EFFW={bust:{neg:v=>v,pos:v=>v*(1-.35*v*v)},firm:{neg:v=>.6*v,pos:v=>1.8*v},bustY:{neg:v=>v,pos:v=>1.8*v},bustX:{neg:v=>v,pos:v=>1.5*v},proj:{neg:v=>v,pos:v=>1.5*v},height:{neg:v=>v,pos:v=>v*(1-.25*v*v)}};   // extrapolating a morph backwards (x2) flipped 60 triangles, so negatives stay at 1x
+function effW(k,v){const e=EFFW[k],a=Math.abs(v);return e?(v<0?e.neg(a):e.pos(a)):a}
 function applyMorphs(){
   if(!HUM.ready)return;
   const want={},proc={};
   for(const s of HSPEC){
     const r=HUM.res[s.k]||{},v=hm[s.k];
-    if(v<0&&r.neg)want[r.neg]=Math.max(want[r.neg]||0,-v);
-    else if(v>0&&r.pos)want[r.pos]=Math.max(want[r.pos]||0,v);
+    if(v<0&&r.neg)want[r.neg]=Math.max(want[r.neg]||0,effW(s.k,v));
+    else if(v>0&&r.pos)want[r.pos]=Math.max(want[r.pos]||0,effW(s.k,v));
     else if(v&&PROC[s.k])proc[s.k]=v;
   }
   for(const n in hx)if(hx[n]>0&&!BAD.test(n))want[n]=Math.max(want[n]||0,hx[n]);
@@ -1539,7 +1544,7 @@ function procField(bp,P){
     if(wa){w=T*skew(t,.62,.028,.04)*AMP.waist*H*wa;dx+=hx*w;dz+=hz*w*.8}
     if(th){w=Hh*gau(t,.37,.09)*out*AMP.thighs*H*th;dx+=hx*w;dz+=hz*w}
     if(ca){w=K*gau(t,.21,.06)*out*AMP.calves*H*ca;dx+=hx*w;dz+=hz*w}
-    if(sh)dx+=sg*AMP.shoulders*H*sh*(A+.5*T*gau(t,.80,.04)*sstep(.05,.14,ax));
+    if(sh)dx+=sg*AMP.shoulders*H*(sh<0?sh*.55:sh)*(A+.5*T*gau(t,.80,.04)*sstep(.05,.14,ax));
     F[i]=dx;F[i+1]=0;F[i+2]=dz;
   }
 }
