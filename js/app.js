@@ -1499,7 +1499,7 @@ dom.addEventListener('pointerup',e=>{
 });
 gizmoSet();propUI();extrasReady=true;
 /* ===== natural torso/hips deformation (skin-weight regions, normal inflation, smoothed field) ===== */
-const AMP={hips:.055,glutes:.05,belly:.075,waist:.05,thighs:.04,calves:.03,shoulders:.04};   // fraction of body height at slider = 1
+const AMP={hips:.04,glutes:.05,belly:.06,waist:.05,thighs:.04,calves:.03,shoulders:.04};   // fraction of body height at slider = 1
 const gau=(t,c,s)=>Math.exp(-(((t-c)/s)**2));
 function buildRW(bp){
   const n=bp.n,jb=HUM.jointOfBone,R={T:new Float32Array(n),H:new Float32Array(n),K:new Float32Array(n),A:new Float32Array(n)};
@@ -1521,17 +1521,22 @@ function restNormals(PT){
   for(let v=0;v<PT.n;v++){const c=cv[v]*3,l=Math.hypot(A[c],A[c+1],A[c+2])||1;N[v*3]=A[c]/l;N[v*3+1]=A[c+1]/l;N[v*3+2]=A[c+2]/l}
   return N;
 }
+/* Procedural shape fields. Measured on the default body (t = height fraction): waist is narrowest at t~.62, the pelvis widest at t~.44,
+   the briefs' top edge sits at t~.53 and the bust peaks at t~.70. Every band is centred on its own landmark with a skewed falloff so
+   one slider cannot reach the next landmark (waist used to reshape the ribcage/bust, hips flared above the briefs into a ledge). */
+const skew=(t,c,up,dn)=>gau(t,c,t>c?up:dn);
 function procField(bp,P){
   const {y0,H,fs}=HUM.dim,r=bp.rest,N=restNormals(bp),R=bp.RW,n=bp.n,F=bp.pf||(bp.pf=new Float32Array(n*3));
-  const hp=P.hips||0,be=P.belly||0,wa=P.waist||0,th=P.thighs||0,ca=P.calves||0,sh=P.shoulders||0;
+  const hp=P.hips||0,wa=P.waist||0,th=P.thighs||0,ca=P.calves||0,sh=P.shoulders||0;
+  const be=(P.belly||0)<0?(P.belly||0)*.55:(P.belly||0);   // a sunken belly goes concave fast, so the negative side is gentler
   for(let v=0;v<n;v++){
     const i=v*3,t=(r[i+1]-y0)/H,x=r[i],ax=Math.abs(x)/H,sg=x<0?-1:1;
     const l=Math.hypot(N[i],N[i+2])||1,hx=N[i]/l,hz=N[i+2]/l,fr=hz*fs;
     const T=R.T[v],Hh=R.H[v],K=R.K[v],A=R.A[v],tor=Math.min(1,T+Hh),out=sstep(-.3,.5,hx*sg)*.65+.35;
     let dx=0,dz=0,w;
-    if(hp){w=tor*gau(t,.50,.05)*sstep(.2,.7,Math.abs(hx))*AMP.hips*H*hp;dx+=hx*w;dz+=hz*w*.3}
-    if(be){w=T*gau(t,.575,.05)*sstep(0,.45,fr)*(1-sstep(.07,.13,ax))*AMP.belly*H*be;dx+=hx*w*.5;dz+=hz*w}
-    if(wa){w=T*gau(t,.635,.04)*AMP.waist*H*wa;dx+=hx*w;dz+=hz*w*.8}
+    if(hp){w=tor*skew(t,.485,.03,.05)*sstep(0,.6,hx*sg)*(.3+.7*sstep(0,.7,Math.abs(hx)))*AMP.hips*H*hp;dx+=hx*w;dz+=hz*w*.45}   // outward-facing only: inner thighs must not be pushed into each other
+    if(be){w=T*skew(t,.545,.04,.055)*sstep(0,.45,fr)*Math.exp(-((ax/.075)**2))*AMP.belly*H*be;dx+=hx*w*.4;dz+=hz*w}
+    if(wa){w=T*skew(t,.62,.028,.04)*AMP.waist*H*wa;dx+=hx*w;dz+=hz*w*.8}
     if(th){w=Hh*gau(t,.37,.09)*out*AMP.thighs*H*th;dx+=hx*w;dz+=hz*w}
     if(ca){w=K*gau(t,.21,.06)*out*AMP.calves*H*ca;dx+=hx*w;dz+=hz*w}
     if(sh)dx+=sg*AMP.shoulders*H*sh*(A+.5*T*gau(t,.80,.04)*sstep(.05,.14,ax));
