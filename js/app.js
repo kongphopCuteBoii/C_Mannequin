@@ -46,7 +46,7 @@ function setBg(m){
 }
 
 /* ===================================================================== OPTIONS */
-const opts={mode:'man',ground:true,mirror:false,highlight:true,shadows:true,grid:true,ruler:false,handles:true,under:true,shading:'clay',bg:'dark',az:35,el:50};
+const opts={mode:'man',ground:true,mirror:false,highlight:true,shadows:true,grid:true,ruler:false,handles:true,under:true,shading:'clay',bg:'dark',az:35,el:50,fov:35};
 function setLight(){
   const a=opts.az*DEG,e=opts.el*DEG,R=8;
   key.position.set(Math.cos(e)*Math.sin(a)*R,.9+Math.sin(e)*R,Math.cos(e)*Math.cos(a)*R);
@@ -766,8 +766,9 @@ function setupHuman(g1,g2){
   HUM.ready=true;
   {const sh=hm,sx=hx;hm=defaultHm();hx={};hum.scale.setScalar(1);applyMorphs();
    hum.scale.setScalar(1.65/HUM.height);hm=sh;hx=sx}
-  const found=Object.values(HUM.res).filter(r=>r.neg||r.pos).length;
-  setStat(ok?`Ready · ${prof.name} · ${found}/${HSPEC.length} sliders matched · ${HUM.morphCount} morphs · ${bp.n} vertices`
+  const found=Object.values(HUM.res).filter(r=>r.neg||r.pos).length,nProc=Object.keys(PROC).length;
+  // PROC sliders (hips, waist, …) are computed procedurally, so only the rest are expected to match a model morph
+  setStat(ok?`Ready · ${prof.name} · ${found}/${HSPEC.length-nProc} morph sliders matched (+${nProc} procedural) · ${HUM.morphCount} morphs · ${bp.n} vertices`
             :`Model loaded, but its skeleton was not recognised${missing.length?' (missing: '+missing.join(', ')+')':''}, so posing is disabled. See the console (F12).`,!ok);
   updateHumanUI();renderMorphList();renderMapping();
   refreshMats();applyAll();
@@ -799,7 +800,10 @@ const rigReady=()=>opts.mode==='man'||(HUM.ready&&HUM.rigOK);
 const jpos=k=>opts.mode==='man'?nodes[k].getWorldPosition(new V3()):HUM.map[k][0].bone.getWorldPosition(new V3());
 function effHead(){
   if(opts.mode==='man')return nodes.head.localToWorld(new V3(0,.07*D.hk,0));
-  return HUM.map.head[0].bone.localToWorld(HUM.headTip.clone());
+  // headTip is only a direction in the head bone's frame; its length follows the live head size,
+  // because hum.scale changes after setup and whenever the height slider moves
+  const bone=HUM.map.head[0].bone,o=bone.getWorldPosition(new V3());
+  return bone.localToWorld(HUM.headTip.clone()).sub(o).normalize().multiplyScalar(.5*HUM.headH).add(o);
 }
 const IKD={};
 const defIK=(id,joint,eff,chain)=>{IKD[id]={id,joint,eff,chain}};
@@ -1067,6 +1071,14 @@ function buildViewUI(){
   const ls=$('#lightSliders');
   slider(ls,{label:'Light direction',min:-180,max:180,value:opts.az,def:35,unit:'°',onInput:v=>{opts.az=v;setLight();queueSave()}});
   slider(ls,{label:'Light height',min:5,max:85,value:opts.el,def:50,unit:'°',onInput:v=>{opts.el=v;setLight();queueSave()}});
+  // field of view: narrow = flat "telephoto" look, wide = dramatic perspective. The camera dollies so the figure keeps its size.
+  const setFov=(f,dolly)=>{
+    f=clamp(+f||35,15,75);
+    if(dolly){const off=camera.position.clone().sub(controls.target);camera.position.copy(controls.target).addScaledVector(off,Math.tan(camera.fov*DEG/2)/Math.tan(f*DEG/2))}   // read the offset BEFORE moving the camera
+    camera.fov=opts.fov=f;camera.updateProjectionMatrix();controls.update();
+  };
+  setFov(opts.fov,false);
+  slider(ls,{label:'Field of view',min:15,max:75,value:opts.fov,def:35,unit:'°',onInput:v=>{setFov(v,true);queueSave()}});
   $('#shading').value=opts.shading;$('#bg').value=opts.bg;
   $('#shading').onchange=e=>{opts.shading=e.target.value;mats=buildMats(opts.shading);refreshMats();queueSave()};
   $('#bg').onchange=e=>{opts.bg=e.target.value;setBg(opts.bg);queueSave()};
@@ -1391,6 +1403,7 @@ function jointFromProxy(){
 }
 function gizmoSet(){
   tc.detach();const g=gz.target;tc.showX=tc.showY=tc.showZ=true;
+  tc.size=(!gz.prop&&g==='joint')?.5:.85;   // the joint rings sit on the figure, so keep them small enough not to hide the body
   if(gz.prop){tc.attach(gz.prop);tc.setMode(pmode)}
   else if(g==='joint'&&rigReady()){syncProxy();tc.attach(proxy);tc.setMode('rotate')}
   else if(g==='move'){tc.attach(figure);tc.setMode('translate');tc.showY=false}
@@ -1449,9 +1462,20 @@ function propUI(){
   document.querySelectorAll('[data-pm]').forEach(b=>b.classList.toggle('on',!!gz.prop&&b.dataset.pm===pmode));
 }
 function selectProp(g){gz.prop=g;gizmoSet();propUI()}
+// slide the new prop sideways from its start point until it no longer overlaps an existing one
+function freeSpot(g,x0,z0){
+  const others=props.map(o=>new THREE.Box3().setFromObject(o).expandByScalar(.08));
+  for(let k=0;k<80;k++){
+    g.position.set(x0+k*.1,0,z0);g.updateMatrixWorld(true);
+    const b=new THREE.Box3().setFromObject(g);
+    if(!others.some(o=>o.intersectsBox(b)))return;
+  }
+}
 function addProp(n){
   const g=new THREE.Group();PROPS[n](g);g.traverse(o=>{if(o.isMesh)o.castShadow=o.receiveShadow=true});
-  g.userData.prop=n;g.position.set(.9+.15*props.length,0,0);scene.add(g);props.push(g);selectProp(g);
+  g.userData.prop=n;
+  if(n==='Wall')freeSpot(g,0,-1.2);else freeSpot(g,.9,0);   // a wall belongs behind the figure; everything else beside it
+  scene.add(g);props.push(g);selectProp(g);
 }
 for(const n in PROPS){const b=document.createElement('button');b.textContent=n;b.onclick=()=>addProp(n);$('#propChips').appendChild(b)}
 document.querySelectorAll('[data-pm]').forEach(b=>b.onclick=()=>{pmode=b.dataset.pm;if(gz.prop)gizmoSet();propUI()});
@@ -1698,7 +1722,7 @@ function bvhFK(B,f){
     const m=new THREE.Matrix4().makeTranslation(j.off[0],j.off[1],j.off[2]);
     j.ch.forEach((c,k)=>{
       const v=B.fr[o+j.c0+k],a=c[0].toUpperCase();
-      if(/position/i.test(c))m.multiply(_bt.makeTranslation(a==='X'?v:0,a==='Y'?v:0,a==='Z'?v:0));
+      if(/position/i.test(c)){if(!j.par)m.multiply(_bt.makeTranslation(a==='X'?v:0,a==='Y'?v:0,a==='Z'?v:0))}   // like MakeHuman: only the root may translate (some exporters repeat each joint's OFFSET as a position channel)
       else{const r=v*DEG;m.multiply(a==='X'?_bt.makeRotationX(r):a==='Y'?_bt.makeRotationY(r):_bt.makeRotationZ(r))}
     });
     if(j.par)m.premultiply(W[j.par.idx]);
@@ -1717,9 +1741,9 @@ function bvhRoles(B){
   return R;
 }
 const EQ=new THREE.Euler(),rotQ=(x,y,z,o)=>new Q().setFromEuler(EQ.set(x,y,z,o));
-const BVH_DEBUG=true;   // set to false when done
+const BVH_DEBUG=new URLSearchParams(location.search).has('bvhdebug');   // developer overlay: open the page with ?bvhdebug to draw the retarget skeleton
 const dbgLines=new THREE.LineSegments(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0x33bbff,depthTest:false}));
-dbgLines.renderOrder=7;dbgLines.frustumCulled=false;scene.add(dbgLines);
+dbgLines.renderOrder=7;dbgLines.frustumCulled=false;dbgLines.visible=BVH_DEBUG;scene.add(dbgLines);
 function bvhDebug(f){
   dbgLines.visible=BVH_DEBUG;if(!BVH_DEBUG)return;
   const B=bvh.B,W=bvhFK(B,f),P=W.map(m=>new V3().setFromMatrixPosition(m)),bb=new THREE.Box3().setFromPoints(P),sz=bb.getSize(new V3());
@@ -1787,6 +1811,104 @@ function bvhApply(f){
       ikSolve(IKD['ankle'+S],jpos('knee'+S).addScaledVector(dv(p('knee'),p('ankle')),L.s));
     }
   }
+  /* ---- hands & feet ----
+     The limb solve above only places joints. Here the hand / foot frames are aimed too: forearm twist + wrist bend/tilt,
+     finger curl and ankle flex/roll/twist. Rest poses differ between the BVH (A-pose) and the figure (arms hanging), so
+     rotations cannot be copied; instead two vectors measured on the BVH hand/foot are mapped through the same body basis
+     as everything else, and the joint's own DOFs are solved from them. Rigs without finger/toe joints simply skip this. */
+  const jn=j=>j.name.toLowerCase().replace(/^.*[:|]/,''),Pj=j=>new V3().setFromMatrixPosition(W[j.idx]);
+  const below=(j,r)=>{for(let o=j.par;o;o=o.par)if(o===r)return true;return false};
+  const sub=(r,re)=>B.J.find(j=>below(j,r)&&re.test(jn(j))),kids=j=>B.J.filter(c=>c.par===j);
+  const bw=v=>new V3(v.dot(ax),v.dot(ay),v.dot(az)).applyQuaternion(Q0);   // BVH-world vector -> figure world
+  const basis=(p,q)=>{p=p.clone().normalize();q=q.clone().addScaledVector(p,-q.dot(p));if(q.lengthSq()<1e-9)return null;q.normalize();return new THREE.Matrix4().makeBasis(p,q,new V3().crossVectors(p,q))};
+  // rotation, in `frame`'s space, taking the rest frame (e1 along the limb, e2 sideways) onto the BVH frame (aw, uw)
+  const aimQ=(frame,aw,uw,e1,e2)=>{
+    const inv=frame.clone().invert(),a=aw.clone().applyQuaternion(inv).normalize();
+    const T=uw&&basis(a,uw.clone().applyQuaternion(inv)),Rr=basis(e1,e2);
+    return T?new Q().setFromRotationMatrix(T.multiply(Rr.invert())):new Q().setFromUnitVectors(e1.clone().normalize(),a);
+  };
+  // Bounded best fit: find DOF values (degrees, inside their limits) whose rotation `build(x)` carries the rest frame (e1,e2)
+  // closest to where `Rt` sends it. The limb's direction counts 3x the roll, so when a limit bites the hand still points the right way.
+  const fitDOFs=(x0,lo,hi,build,Rt,e1,e2,rollW)=>{
+    const E=basis(e1,e2),b1=new V3().setFromMatrixColumn(E,0),b2=new V3().setFromMatrixColumn(E,1);
+    const t1=b1.clone().applyQuaternion(Rt),t2=b2.clone().applyQuaternion(Rt);
+    const err=x=>{const q=build(x),a=Math.acos(clamp(b1.clone().applyQuaternion(q).dot(t1),-1,1)),r=Math.acos(clamp(b2.clone().applyQuaternion(q).dot(t2),-1,1));return 3*a*a+rollW*r*r};
+    let x=x0.map((v,i)=>clamp(v,lo[i],hi[i])),e=err(x),st=15;
+    while(st>.25){
+      let moved=false;
+      for(let i=0;i<x.length;i++)for(const dir of [-1,1]){
+        const y=x.slice();y[i]=clamp(y[i]+dir*st,lo[i],hi[i]);if(y[i]===x[i])continue;
+        const ey=err(y);if(ey<e-1e-9){x=y;e=ey;moved=true}
+      }
+      if(!moved)st/=2;
+    }
+    return x;
+  };
+  const angleAt=(a,b,c)=>{const u=Pj(b).sub(Pj(a)).normalize(),v=Pj(c).sub(Pj(b)).normalize();return Math.acos(clamp(u.dot(v),-1,1))};
+  const FINGERS=[/index|finger2/,/middle|finger3/,/ring|finger4/,/pinky|little|finger5/];
+  const hand=S=>{
+    const wj=B.J[R['wrist'+S]],mid=sub(wj,/middle|finger3/),idx=sub(wj,/index|finger2/),pnk=sub(wj,/pinky|little|finger5/),tip=mid||idx;
+    if(tip){
+      const pe=pose['elbow'+S],de=JD['elbow'+S].dof.find(d=>d.key==='twist');
+      pose['wrist'+S].bend=pose['wrist'+S].tilt=pe.twist=0;applyPose();   // hand at its neutral frame; the elbow's own rotation is just its bend
+      const fe=jointFrame('elbow'+S,new Q());
+      // The figure's hand frame is "fingers down, thumb forward". A scanned/game rig's real hand is built slightly differently
+      // (e.g. its knuckle line sits ~20° off), so measure that rig's own neutral hand and aim *that* at the BVH hand.
+      let e1=new V3(0,-1,0),e2=new V3(0,0,1);
+      const wb=opts.mode==='human'&&HUM.map['wrist'+S]&&HUM.map['wrist'+S][0].bone;
+      if(wb){
+        const bn=re=>{let f=null;wb.traverse(o=>{if(!f&&o!==wb&&o.isBone&&re.test(o.name.toLowerCase()))f=o});return f},at=o=>o.getWorldPosition(new V3());
+        const m=bn(/middle/),i=bn(/index/),k=bn(/pinky|little/);
+        if(m&&i&&k){const inv=fe.clone().multiply(dq['elbow'+S]).invert(),w=at(wb);e1=at(m).sub(w).applyQuaternion(inv);e2=at(i).sub(at(k)).applyQuaternion(inv)}
+      }
+      const Rt=aimQ(fe,bw(Pj(tip).sub(P('wrist'+S))),idx&&pnk?bw(Pj(idx).sub(Pj(pnk))):null,e1,e2);
+      // unknowns: forearm twist (elbow), wrist bend (z) and wrist tilt (x). Start from the exact YZX solution, then fit inside the limits.
+      const eu=new THREE.Euler().setFromQuaternion(dq['elbow'+S].clone().invert().multiply(Rt),'YZX');
+      const wd=JD['wrist'+S].dof,dz=wd.find(d=>d.axis==='z'),dx=wd.find(d=>d.axis==='x'),qe=dq['elbow'+S].clone(),E=new THREE.Euler(0,0,0,'ZXY'),qy=new Q(),qw=new Q();
+      const build=v=>{qy.setFromAxisAngle(new V3(0,1,0),de.sign*v[0]*DEG);E.set(dx.sign*v[2]*DEG,0,dz.sign*v[1]*DEG);return qe.clone().multiply(qy).multiply(qw.setFromEuler(E))};
+      const v=fitDOFs([eu.y/DEG/de.sign,eu.z/DEG/dz.sign,eu.x/DEG/dx.sign],[de.min,dz.min,dx.min],[de.max,dz.max,dx.max],build,Rt,e1,e2,idx&&pnk?1:0);
+      pe.twist=v[0];pose['wrist'+S][dz.key]=v[1];pose['wrist'+S][dx.key]=v[2];
+    }
+    // finger curl: how far the finger joints are bent, as a share of the figure's full fist (80° + 95°)
+    const bends=[];
+    for(const re of FINGERS){
+      const f1=sub(wj,re),f2=f1&&kids(f1)[0],f3=f2&&kids(f2)[0];
+      if(f1&&f1.par&&f2)bends.push(angleAt(f1.par,f1,f2)+(f3?angleAt(f1,f2,f3):0));
+    }
+    if(bends.length)pose['wrist'+S].curl=clamp(bends.reduce((s,x)=>s+x,0)/bends.length/(175*DEG)*100,0,100);
+  };
+  // The figure's flat foot is level, but a flat BVH foot's ankle->toe line slopes down, so the foot is aimed
+  // *relative to the BVH's own rest pose* (assumed flat) rather than absolutely.
+  const RP=new Map();for(const j of B.J)RP.set(j,(j.par?RP.get(j.par).clone():new V3()).add(new V3(...j.off)));
+  const rp=k=>RP.get(B.J[R[k]]);
+  const rax=rp('hipL').clone().sub(rp('hipR')).normalize(),ray=rp('neck').clone().sub(rp('hipL').clone().add(rp('hipR')).multiplyScalar(.5));
+  ray.addScaledVector(rax,-ray.dot(rax)).normalize();const raz=new V3().crossVectors(rax,ray);
+  const bwRest=v=>new V3(v.dot(rax),v.dot(ray),v.dot(raz)).applyQuaternion(Q0);
+  const foot=S=>{
+    const fj=B.J[R['ankle'+S]],toes=kids(fj).filter(j=>/toe/.test(jn(j)));
+    if(!toes.length)return;
+    const left=new V3(1,0,0).applyQuaternion(Q0);
+    // forward (ankle -> toe centre) and, when there are several toes, up (= forward x sideways-to-the-left)
+    const frame=(pos,map)=>{
+      const c=toes.reduce((s,j)=>s.add(pos(j)),new V3()).multiplyScalar(1/toes.length),f=map(c.sub(pos(fj)));
+      if(toes.length<2)return {f,u:null};
+      let best=0,s=null;
+      for(const a of toes)for(const b of toes){const d=pos(a).sub(pos(b)),l=d.lengthSq();if(l>best){best=l;s=d}}
+      const side=map(s);if(side.dot(left)<0)side.negate();
+      return {f,u:new V3().crossVectors(f,side)};
+    };
+    const now=frame(Pj,bw),rest=frame(j=>RP.get(j).clone(),bwRest);   // clone: the frame maths subtracts in place
+    const T=now.u&&rest.u&&basis(now.f,now.u),Rr=T&&basis(rest.f,rest.u);
+    const delta=T?new Q().setFromRotationMatrix(T.multiply(Rr.invert())):new Q().setFromUnitVectors(rest.f.normalize(),now.f.normalize());   // rest foot -> posed foot, in world space
+    const Rt=jointFrame('ankle'+S,new Q()).invert().multiply(delta).multiply(Q0);   // the level foot is aligned with the figure; express the turned foot in the shin's frame
+    const jd=JD['ankle'+S],ds=jd.dof.filter(d=>d.axis!=='custom'),E=new THREE.Euler(0,0,0,jd.order);
+    const build=v=>{const a={x:0,y:0,z:0};ds.forEach((d,i)=>a[d.axis]+=d.sign*v[i]*DEG);return new Q().setFromEuler(E.set(a.x,a.y,a.z))};
+    const eu=new THREE.Euler().setFromQuaternion(Rt,jd.order),ev={x:eu.x,y:eu.y,z:eu.z};
+    const v=fitDOFs(ds.map(d=>ev[d.axis]/DEG/d.sign),ds.map(d=>d.min),ds.map(d=>d.max),build,Rt,new V3(0,0,1),new V3(0,1,0),now.u?1:0);
+    ds.forEach((d,i)=>pose['ankle'+S][d.key]=v[i]);
+  };
+  for(const S of ['L','R']){if(has('wrist'+S))hand(S);if(has('ankle'+S))foot(S)}
+  applyPose();
   opts.mirror=mm;
   syncUI();applyAll();save();commit();
 }
