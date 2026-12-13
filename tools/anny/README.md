@@ -33,3 +33,21 @@ Source material for the upcoming *Human* model (based on NAVER's Anny). Nothing 
 - Anny by NAVER Corp.: code under the Apache License 2.0. The MakeHuman assets it builds on (MPFB2, Face Units) are CC0 1.0. The body data in `sandbox/` is derived from Anny's model data.
 - The shape reference for the Buttocks and Thigh sliders is ["Outis - Limbus Company bikini"](https://skfb.ly/pNwRX) by lawlietrecluze, licensed under [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/). Only body-shape differences were learned from it. This credit must stay visible wherever those sliders ship.
 - The head sculpts in `heads/user/` are by Cucumb3r.
+
+## Posing spike (`spike/`)
+
+This checks whether the faceless, per-mode Anny body poses in the real app.
+
+- `rig_reg.py` builds Anny with MakeHuman's game-engine rig (53 bones, CC0 weights). Anny places its joints from helper geometry that our body mesh does not have, so the script learns, for each joint, a weighted average of nearby surface vertices (weights sum to 1). It fits these against 300 random adult phenotypes. The result is `rig_ge.npz`, with a median joint error under 2 mm.
+  - Needs Anny + torch. Point `ANNY_WHEEL` at the unpacked wheel.
+- `build_glb.py MODE OUT.glb` writes the live per-mode mesh (from `tests/t_expt.js` exports) as a skinned GLB:
+  - Anny's skin weights map 1:1 onto the base vertices (same vertex order).
+  - Subdivision and face-patch vertices get their weights by diffusion.
+  - Each vertex keeps its 4 strongest bones.
+- `spike.js MODE` loads that GLB through the app's "Load .glb file…" and applies the poses in `poses.js`. It saves PNGs and the app's posed GLB export.
+  - The app copy needs its face flattening (`faceSmooth`) switched off, or it reshapes the sculpted heads.
+- `damage.py` and `hot.py` compare the posed exports with rest: edge stretch, crushed triangles, folds.
+
+Result (13 Dec 2026):
+- The app recognises the rig in every mode ("game-engine rig", no missing joints) and poses with no errors.
+- In the hardest pose (arms straight up), 0.83% of triangles have an edge stretched over 2x, against 0.66% for the current live model, in the same places.
