@@ -596,7 +596,30 @@ function annyRest(bp){
   HUM.B.forEach((b,i)=>{const j=ix[i]*3;Wn[i].copy(HUM.W0[i]);const e=Wn[i].elements;e[12]+=J[j]-J0[j];e[13]+=J[j+1]-J0[j+1];e[14]+=J[j+2]-J0[j+2];Bi[i].copy(Wn[i]).invert()});
   HUM.B.forEach((b,i)=>{const pi=HUM.hb.get(b.parent),inv=pi!==undefined?Bi[pi]:HUM.pinv[i];b.position.setFromMatrixPosition(Wn[i]).applyMatrix4(inv)});
   const sc=hum.scale.x;HUM.height=B.height*sc;HUM.headH=B.height/B.heads*sc;
+  A.rad=annyRadii(A);
   HUM.dirtySkin=true;HUM.eggDirty=true;
+}
+/* Pose-guard sizes for the Anny body: measured from the real mesh, so each heads-tall build (and every slider) gets its own limb and head thickness.
+   Per segment: mean distance of the vertices it owns (dominant bone) to the segment's axis, times a fixed factor that was calibrated once so the
+   default realistic body matches the old fixed radii (fractions of height). */
+const RAD_K={torso:1,U:.91,F:1.06,Hn:1.27,T:.81,S:1.03,head:1.02};
+const RAD_OWN={torso:/^(pelvis|spine_0)/,U:/^upperarm_/,F:/^lowerarm_/,Hn:/^hand_/,T:/^thigh_/,S:/^calf_/};
+function annyRadii(A){
+  const B=A.B,J=B.joints,P=B.position,lab=ANNY.labels,at=n=>{const i=lab.indexOf(n)*3;return [J[i],J[i+1],J[i+2]]};
+  const own=new Int8Array(P.length/3).fill(-1),names=Object.keys(RAD_OWN).concat('head'),sk=ANNY.skinIndex,sw=ANNY.skinWeight;
+  const kind=lab.map(n=>/^head$/.test(n)?6:Math.max(-1,Object.values(RAD_OWN).findIndex(re=>re.test(n))));
+  for(let v=0;v<own.length;v++){let bi=0,bw=-1;for(let q=0;q<4;q++)if(sw[v*4+q]>bw){bw=sw[v*4+q];bi=sk[v*4+q]}if(bw>.6)own[v]=kind[bi]}
+  const seg={torso:[[at('pelvis'),at('neck_01')]],U:[],F:[],Hn:[],T:[],S:[]};
+  for(const S of ['l','r']){seg.U.push([at('upperarm_'+S),at('lowerarm_'+S)]);seg.F.push([at('lowerarm_'+S),at('hand_'+S)]);
+    const w=at('hand_'+S),e=at('lowerarm_'+S),d=[w[0]-e[0],w[1]-e[1],w[2]-e[2]],l=Math.hypot(...d)||1,t=.055*HUM.height/hum.scale.x/l;seg.Hn.push([w,[w[0]+d[0]*t,w[1]+d[1]*t,w[2]+d[2]*t]]);
+    seg.T.push([at('thigh_'+S),at('calf_'+S)]);seg.S.push([at('calf_'+S),at('foot_'+S)])}
+  const hj=at('head'),hh=B.height/B.heads,hc=[hj[0],hj[1]+.35*hh,hj[2]],sum=new Float64Array(7),cnt=new Float64Array(7);
+  for(let v=0;v<own.length;v++){const k=own[v];if(k<0)continue;const x=P[v*3],y=P[v*3+1],z=P[v*3+2];let d;
+    if(k===6)d=Math.hypot(x-hc[0],y-hc[1],z-hc[2]);
+    else{d=1e9;for(const [a,b] of seg[names[k]]){const ab=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],l2=ab[0]**2+ab[1]**2+ab[2]**2||1,t=clamp(((x-a[0])*ab[0]+(y-a[1])*ab[1]+(z-a[2])*ab[2])/l2,0,1);d=Math.min(d,Math.hypot(x-a[0]-t*ab[0],y-a[1]-t*ab[1],z-a[2]-t*ab[2]))}}
+    sum[k]+=d;cnt[k]++}
+  const r={};names.forEach((n,k)=>r[n]=(cnt[k]?sum[k]/cnt[k]:0)*(RAD_K[n]||1));
+  return r;
 }
 function skinNow(){
   if(!HUM.ready||!HUM.dirtySkin)return;
@@ -1100,7 +1123,7 @@ function frame(){
   const h=curHeight();
   controls.target.set(0,h*.52,0);
   const dir=camera.position.clone().sub(controls.target).normalize();
-  camera.position.copy(controls.target).addScaledVector(dir,Math.max(2.6,h*2.5));
+  camera.position.copy(controls.target).addScaledVector(dir,Math.max(1.2,h*2.5));
   controls.update();
 }
 const VIEWS={front:[0,.08,1],side:[1,.08,0],back:[0,.08,-1],three:[.65,.22,.75],top:[0,1,.001]};
@@ -1178,14 +1201,15 @@ function segDist(p1,q1,p2,q2){
 }
 function collisionE(){
   const H=curHeight(),J=jpos,mid=(a,b,f)=>a.clone().lerp(b,f);
-  const torso={a:J('pelvis'),b:J('neck'),r:.07*H};
-  const hd=J('head'),hc=hd.clone().lerp(effHead(),.7),head={a:hc,b:hc,r:.06*H};
+  const R=HUM.A&&HUM.A.rad,rr=(k,f)=>R?R[k]:f*H;   // Anny: measured thickness of this very body; otherwise fractions of height
+  const torso={a:J('pelvis'),b:J('neck'),r:rr('torso',.07)};
+  const hd=J('head'),hc=hd.clone().lerp(effHead(),.7),head={a:hc,b:hc,r:rr('head',.06)};
   const arm={},leg={};
   for(const S of ['L','R']){
     const sh=J('shoulder'+S),el=J('elbow'+S),wr=J('wrist'+S),tip=wr.clone().add(wr.clone().sub(el).setLength(.055*H));
-    arm[S]={U:{a:mid(sh,el,.35),b:el,r:.022*H},F:{a:el,b:wr,r:.018*H},Hn:{a:wr,b:tip,r:.02*H}};
+    arm[S]={U:{a:mid(sh,el,.35),b:el,r:rr('U',.022)},F:{a:el,b:wr,r:rr('F',.018)},Hn:{a:wr,b:tip,r:rr('Hn',.02)}};
     const hp=J('hip'+S),kn=J('knee'+S),an=J('ankle'+S);
-    leg[S]={T:{a:mid(hp,kn,.4),b:kn,r:.035*H},S:{a:kn,b:an,r:.028*H}};
+    leg[S]={T:{a:mid(hp,kn,.4),b:kn,r:rr('T',.035)},S:{a:kn,b:an,r:rr('S',.028)}};
   }
   const pairs=[];
   for(const S of ['L','R']){
@@ -1196,7 +1220,7 @@ function collisionE(){
   }
   for(const a of ['T','S'])for(const b of ['T','S'])pairs.push([leg.L[a],leg.R[b]]);
   let E=0;
-  for(const [A,B] of pairs){const pen=A.r+B.r-segDist(A.a,A.b,B.a,B.b)-.004;if(pen>0)E+=pen*pen}
+  for(const [A,B] of pairs){const pen=A.r+B.r-segDist(A.a,A.b,B.a,B.b)-.0023*H;if(pen>0)E+=pen*pen}
   return E;
 }
 const penalty=()=>{applyPose();return collisionE()};
@@ -1204,7 +1228,8 @@ function resolveCollisions(){
   const vars=[];
   for(const S of ['L','R'])vars.push(['shoulder'+S,'raise'],['shoulder'+S,'swing'],['elbow'+S,'bend'],['hip'+S,'out'],['hip'+S,'swing'],['knee'+S,'bend']);
   let E=penalty();
-  for(let it=0;it<30&&E>1e-7;it++){
+  const tol=1e-7*(curHeight()/1.76)**2;
+  for(let it=0;it<30&&E>tol;it++){
     let moved=false;
     for(const [j,k] of vars){
       const d=JD[j].dof.find(x=>x.key===k),o=pose[j][k];let best=E,bv=o;
