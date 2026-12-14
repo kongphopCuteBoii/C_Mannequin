@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { MODEL_BASE, MODEL_BODY, MODEL_UNDER, BAD } from './config.js';
+import { ANNY_DIR } from './config.js';
+import { createAnny } from './anny.js';
 import { tr } from './translations.js';
 import { initWelcome } from './welcome.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -46,7 +47,7 @@ function setBg(m){
 }
 
 /* ===================================================================== OPTIONS */
-const opts={mode:'man',ground:true,mirror:false,highlight:true,shadows:true,grid:true,ruler:false,handles:true,under:true,shading:'clay',bg:'dark',az:35,el:50,fov:35};
+const opts={mode:'man',ground:true,mirror:false,highlight:true,shadows:true,grid:true,ruler:false,handles:true,shading:'clay',bg:'dark',az:35,el:50,fov:35};
 function setLight(){
   const a=opts.az*DEG,e=opts.el*DEG,R=8;
   key.position.set(Math.cos(e)*Math.sin(a)*R,.9+Math.sin(e)*R,Math.cos(e)*Math.cos(a)*R);
@@ -170,40 +171,36 @@ const BODY_PRESETS={
   'Cartoon':{head:2.4,legs:-.7,arms:-.35,ext:.7,weight:.1,height:-.1}
 };
 
-// Human (morph-target) sliders. neg/pos = candidate morph names or patterns; resolved against the loaded file.
+// Human (Anny) sliders. Phenotypes are Anny's own 0..1 axes (age in years, adults only); the rest are this project's extras.
 const HSPEC=[
- {k:'sex',label:'Sex',min:-1,max:1,def:1,lo:'masculine',hi:'feminine',
-  neg:['gender_male',/gender.*(?<!fe)male/i,/(^|[_.\-])male($|[_.\-])/i],pos:['gender_female',/gender.*female/i,/female/i]},
- {k:'age',label:'Age (adult only)',min:0,max:1,def:0,lo:'young adult',hi:'mature',pos:['age_old',/age.*old/i,/(^|[_.\-])old($|[_.\-])/i]},
- {k:'height',label:'Height',min:-1,max:1,def:0,lo:'shorter',hi:'taller',neg:['height_short',/height.*(short|min|low|decr)/i],pos:['height_tall',/height.*(tall|max|high|incr)/i]},
- {k:'weight',label:'Weight / softness',min:-1,max:1,def:0,lo:'lean',hi:'heavy',neg:['weight_min',/weight.*(min|low|thin|light)/i],pos:['weight_max',/weight.*(max|high|heavy)/i]},
- {k:'muscle',label:'Muscle',min:-1,max:1,def:0,lo:'soft',hi:'muscular',neg:['muscle_min',/muscle.*(min|low)/i],pos:['muscle_max',/muscle.*(max|high)/i]},
- {k:'prop',label:'Proportion balance',min:-1,max:1,def:0,lo:'unusual',hi:'ideal',neg:['proportions_uncommon',/proportion.*(uncommon|bad|odd)/i],pos:['proportions_ideal',/proportion.*(ideal|good)/i]},
- {k:'shoulders',label:'Shoulders',min:-1,max:1,def:0,lo:'narrow',hi:'wide',neg:[/shoulder.*(decr|min|narrow|small)/i],pos:[/shoulder.*(incr|max|wide|large)/i]},
- {k:'waist',label:'Waist',min:-1,max:1,def:0,lo:'thin',hi:'thick',neg:[/waist.*(decr|min|thin|small)/i],pos:[/waist.*(incr|max|thick|large)/i]},
- {k:'belly',label:'Belly',min:-1,max:1,def:0,lo:'flat',hi:'soft',neg:[/(stomach|belly|abdom).*(decr|min|flat)/i],pos:[/(stomach|belly|abdom).*(incr|max|large)/i]},
- {k:'hips',label:'Hips',min:-1,max:1,def:0,lo:'narrow',hi:'wide',neg:[/hip.*(decr|min|narrow|small)/i],pos:[/hip.*(incr|max|wide|large)/i]},
- {k:'glutes',label:'Glutes',min:-1,max:1,def:0,lo:'flat',hi:'round',neg:[/(butt|glute).*(decr|min|small|flat)/i],pos:[/(butt|glute).*(incr|max|large|round)/i]},
- {k:'thighs',label:'Thigh fullness',min:-1,max:1,def:0,lo:'slim',hi:'full',neg:[/(upperleg|thigh).*(decr|min|slim)/i],pos:[/(upperleg|thigh).*(incr|max|full)/i]},
- {k:'thighB',label:'Thigh back fullness',min:-1,max:1,def:0,lo:'slim',hi:'full'},
- {k:'calves',label:'Calf size',min:-1,max:1,def:0,lo:'slim',hi:'full',neg:[/(lowerleg|calf).*(decr|min|slim)/i],pos:[/(lowerleg|calf).*(incr|max|full)/i]},
- {k:'bust',label:'Bust size',min:-1,max:1,def:0,lo:'small',hi:'large',neg:['breast_cup_min',/breast.*cup.*(min|decr|small)/i],pos:['breast_cup_max',/breast.*cup.*(max|incr|large)/i]},
- {k:'firm',label:'Bust firmness',min:-1,max:1,def:0,lo:'soft',hi:'firm',neg:['breast_firm_min',/breast.*firm.*(min|decr|soft)/i],pos:['breast_firm_max',/breast.*firm.*(max|incr)/i]},
- {k:'bustY',label:'Bust height',min:-1,max:1,def:0,lo:'lower',hi:'higher',neg:['bdet_breast_height_decr',/breast.*height.*(decr|min|low)/i],pos:['bdet_breast_height_incr',/breast.*height.*(incr|max|high)/i]},
- {k:'bustX',label:'Bust spacing',min:-1,max:1,def:0,lo:'close',hi:'apart',neg:['bdet_breast_dist_decr',/breast.*dist.*(decr|min)/i],pos:['bdet_breast_dist_incr',/breast.*dist.*(incr|max)/i]},
- {k:'proj',label:'Bust projection',min:-1,max:1,def:0,lo:'flat',hi:'pointed',neg:['bdet_breast_point_decr',/breast.*point.*(decr|min)/i],pos:['bdet_breast_point_incr',/breast.*point.*(incr|max)/i]}
+ {k:'gender',label:'Sex',min:0,max:1,def:1,lo:'masculine',hi:'feminine'},
+ {k:'age',label:'Age (years)',min:18,max:90,def:25,step:1},
+ {k:'height',label:'Height',min:0,max:1,def:.5,lo:'shorter',hi:'taller'},
+ {k:'weight',label:'Weight',min:0,max:1,def:.5,lo:'lean',hi:'heavy'},
+ {k:'muscle',label:'Muscle',min:0,max:1,def:.5,lo:'soft',hi:'muscular'},
+ {k:'proportions',label:'Proportion balance',min:0,max:1,def:.5,lo:'unusual',hi:'ideal'},
+ {k:'waist',label:'Waist',min:-1,max:1,def:0,lo:'thin',hi:'thick'},
+ {k:'Buttocks',label:'Buttocks',min:-1,max:1.5,def:0,lo:'flat',hi:'round'},
+ {k:'Thigh thickness',label:'Thigh fullness',min:-1,max:1.5,def:0,lo:'slim',hi:'full'},
+ {k:'Thigh backside',label:'Thigh back fullness',min:-1,max:1.5,def:0,lo:'slim',hi:'full'},
+ {k:'cupsize',label:'Cup size',min:0,max:1,def:.5,lo:'small',hi:'large'},
+ {k:'bust',label:'Bust',min:-1,max:1.5,def:0,lo:'smaller',hi:'fuller'},
+ {k:'firmness',label:'Bust firmness',min:0,max:1,def:.5,lo:'soft',hi:'firm'},
+ {k:'african',label:'African',min:0,max:1,def:.5},
+ {k:'asian',label:'Asian',min:0,max:1,def:.5},
+ {k:'caucasian',label:'Caucasian',min:0,max:1,def:.5}
 ];
-const HGROUPS=[['Overall',['sex','age','height','weight','muscle','prop']],['Torso & hips',['shoulders','waist','belly','hips','glutes','thighs','thighB','calves']],['Bust',['bust','firm','bustY','bustX','proj']]];
+const HGROUPS=[['Overall',['gender','age','height','weight','muscle','proportions']],['Torso & hips',['waist','Buttocks','Thigh thickness','Thigh backside']],['Bust',['cupsize','bust','firmness']],['Ancestry mix',['african','asian','caucasian']]];
 const HDEF=Object.fromEntries(HSPEC.map(s=>[s.k,s]));
-const PROC={shoulders:1,waist:1,belly:1,hips:1,glutes:1,thighs:1,thighB:1,calves:1};
+const HMODES={'Realistic':0,'6 heads':6,'5 heads':5,'4 heads':4,'3 heads':3,'2 heads':2};   // stylised builds (the user's anime height chart), each with its own head sculpt
 const HPRESETS={
   'Average':{},
-  'Hourglass':{sex:1,muscle:.1,weight:.15,waist:-.7,hips:.7,glutes:.6,thighs:.35,bust:.55,firm:.4,shoulders:-.2},
-  'Fitness':{sex:1,muscle:.5,weight:-.1,waist:-.35,hips:.15,glutes:.4,thighs:.2,bust:.25,firm:.8,shoulders:.2},
-  'Slender':{sex:1,height:.3,weight:-.5,muscle:.05,waist:-.3,hips:.1,bust:.15,firm:.5,shoulders:-.1},
-  'Curvy':{sex:1,weight:.4,muscle:.1,waist:-.4,hips:.6,glutes:.6,thighs:.5,belly:.2,bust:.6,firm:.3},
-  'Athletic ♂':{sex:-1,muscle:.7,weight:.05,shoulders:.5,waist:-.2,hips:-.15,thighs:.2,calves:.2},
-  'Bodybuilder':{sex:-1,muscle:1,weight:.3,shoulders:.8,waist:-.1,hips:-.1,thighs:.6,calves:.6}
+  'Hourglass':{gender:1,weight:.55,waist:-.6,Buttocks:.6,'Thigh thickness':.3,cupsize:.7},
+  'Fitness':{gender:1,muscle:.8,weight:.4,waist:-.3,Buttocks:.4,firmness:.8},
+  'Slender':{gender:1,height:.65,weight:.3,muscle:.45},
+  'Curvy':{gender:1,weight:.7,waist:-.4,Buttocks:.8,'Thigh thickness':.6,cupsize:.75},
+  'Athletic ♂':{gender:0,muscle:.85,weight:.5},
+  'Bodybuilder':{gender:0,muscle:1,weight:.75}
 };
 
 /* ===================================================================== POSE PRESETS */
@@ -269,7 +266,7 @@ for(const side of ['L','R']){
 /* ===================================================================== STATE */
 let body={},hm={},hx={},pose={},D={};
 const defaultBody=()=>Object.fromEntries(Object.values(BODY_DEFS).map(d=>[d.k,d.def]));
-const defaultHm=()=>Object.fromEntries(HSPEC.map(s=>[s.k,s.def]));
+const defaultHm=()=>({...Object.fromEntries(HSPEC.map(s=>[s.k,s.def])),mode:0});
 const defaultPose=()=>Object.fromEntries(Object.entries(JD).map(([k,j])=>[k,Object.fromEntries(j.dof.map(d=>[d.key,d.def]))]));
 
 function dims(b){
@@ -303,7 +300,7 @@ function layout(){
 }
 
 /* ===================================================================== HUMAN MODEL STATE */
-const HUM={ready:false,rigOK:false,loading:false,body:null,under:[],map:{},drv:[],names:[],res:{},corr:[],morphMeshes:[],
+const HUM={ready:false,rigOK:false,loading:false,body:null,A:null,map:{},drv:[],
   egg:null,eggDirty:false,cut:null,sample:[],jointOfBone:[],headTip:new V3(),headInv:null,col:null,height:1.75,headH:.23,morphCount:0};
 
 const RIGS={
@@ -430,63 +427,60 @@ function applyAll(){
 
 /* ===================================================================== HUMAN: load, CPU skinning, morphs, joint relocation */
 const setStat=(t,err)=>{const e=$('#humStat');e.textContent=t;e.classList.toggle('err',!!err)};
-HUM.parts=[];HUM.dirtySkin=true;HUM.eggDirty=false;HUM.want={};
+HUM.parts=[];HUM.dirtySkin=true;HUM.eggDirty=false;
 function rebuildEgg(){HUM.eggDirty=false;if(HUM.ready)skinNow()}   // render loop hook: skins when the pose changed
 
+const HEADG=/mouth|nose|eyes|head|cheeks|ears|neck/i;   // Anny slider groups that would fight the head sculpt: not offered
+let ANNY=null;   // the Anny engine (js/anny.js), created on first use
 async function loadHuman(src){
   if(HUM.loading)return;
   HUM.loading=true;setStat('Loading human model…');
   try{
-    const loader=new GLTFLoader();let g1,g2=null;
-    if(src&&src.file){g1=await new Promise((res,rej)=>src.file.arrayBuffer().then(b=>loader.parse(b,'',res,rej)))}
-    else{
-      const u=($('#humUrl').value||MODEL_BASE).trim(),direct=/\.(glb|gltf)(\?.*)?$/i.test(u),base=u.replace(/\/?$/,'/');
-      g1=await loader.loadAsync(direct?u:base+MODEL_BODY);
-      if(!direct){try{g2=await loader.loadAsync(base+MODEL_UNDER)}catch(e){console.warn('Underwear model not loaded',e)}}
+    if(src&&src.file){
+      const loader=new GLTFLoader(),g1=await new Promise((res,rej)=>src.file.arrayBuffer().then(b=>loader.parse(b,'',res,rej)));
+      HUM.A=null;setupHuman(g1);
+    }else{
+      if(!ANNY)ANNY=await createAnny(ANNY_DIR,b=>setStat(`Loading body data… ${(b/1048576).toFixed(1)} MB`));
+      annySetup();
     }
-    setupHuman(g1,g2);
-  }catch(err){console.error(err);setStat('Could not load the model: '+(err.message||err)+'. Check the console (F12), or use "Load .glb file…".',true)}
+  }catch(err){console.error(err);setStat('Could not load the model: '+(err.message||err)+'. Check the console (F12).',true)}
   HUM.loading=false;
 }
-
-/* ---- slider -> morph resolution ---- */
-const OVR=(()=>{try{return JSON.parse(localStorage.getItem('form-hmap')||'{}')}catch(e){return {}}})();
-const SUBJ={shoulders:/shoulder/,waist:/waist/,belly:/stomach|belly|abdom|pregnan/,hips:/(^|[^a-z])hips?([^a-z]|$)/,glutes:/butt|glute/,thighs:/upperleg|thigh/,calves:/lowerleg|calf|calves/};
-const NEGW=new Set('decr decrease dec min minus small smaller thin narrow less slim down low lower neg flat short soft'.split(' '));
-const POSW=new Set('incr increase inc max plus large larger big wide more full up high higher pos round tall heavy firm'.split(' '));
-function fuzzy(k,names){
-  const re=SUBJ[k];if(!re)return {neg:null,pos:null};
-  const c=names.filter(n=>re.test(n.toLowerCase())&&!/breast|bdet/i.test(n)).map(n=>{
-    const t=n.replace(/([a-z])([A-Z])/g,'$1_$2').toLowerCase().split(/[^a-z0-9]+/);
-    return {n,neg:t.some(w=>NEGW.has(w)),pos:t.some(w=>POSW.has(w))};
-  }).sort((a,b)=>a.n.length-b.n.length);
-  const neg=c.find(x=>x.neg&&!x.pos),pos=c.find(x=>x.pos&&!x.neg);
-  if(!neg&&!pos&&c.length===1)return {neg:null,pos:c[0].n};
-  return {neg:neg?neg.n:null,pos:pos?pos.n:null};
+/* ---- Anny: slider state -> engine input, engine output -> a rigged scene shaped like a glTF import ---- */
+function annyInput(){
+  const A=ANNY,ph={...A.DEF},loc={};
+  for(const k of A.PH)if(k in hm)ph[k]=hm[k];
+  ph.age=A.yearsToAge(clamp(hm.age,18,90));
+  for(const k of A.CK)loc[k]=hm[k]||0;
+  for(const e of A.SEC){const v=!HEADG.test(e.group)&&hx[e.label];if(v)for(const key of e.keys)loc[key]=v}
+  return {ph,loc,bust:hm.bust,waist:hm.waist,cm:0,mode:hm.mode|0};
 }
-function resolveSpec(s,names){
-  const o=OVR[s.k];
-  if(o)return {neg:names.includes(o.neg)?o.neg:null,pos:names.includes(o.pos)?o.pos:null};
-  const pick=list=>{if(!list)return null;for(const c of list){if(typeof c==='string'){if(names.includes(c))return c}else{const f=names.find(n=>c.test(n));if(f)return f}}return null};
-  const r={neg:pick(s.neg),pos:pick(s.pos)};
-  return (r.neg||r.pos)?r:fuzzy(s.k,names);
+function annyScene(A,B){
+  const root=new THREE.Group(),J=B.joints,bones=A.labels.map((n,i)=>{const b=new THREE.Bone();b.name=n;return b});
+  bones.forEach((b,i)=>{const p=A.parents[i];if(p>=0){b.position.set(J[i*3]-J[p*3],J[i*3+1]-J[p*3+1],J[i*3+2]-J[p*3+2]);bones[p].add(b)}else{b.position.set(J[i*3],J[i*3+1],J[i*3+2]);root.add(b)}});
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.BufferAttribute(Float32Array.from(B.position),3));
+  g.setAttribute('skinIndex',new THREE.BufferAttribute(Uint16Array.from(A.skinIndex),4));
+  g.setAttribute('skinWeight',new THREE.BufferAttribute(A.skinWeight,4));
+  g.setIndex(new THREE.BufferAttribute(A.index,1));
+  const ibm=bones.map((b,i)=>new THREE.Matrix4().makeTranslation(-J[i*3],-J[i*3+1],-J[i*3+2]));
+  const m=new THREE.SkinnedMesh(g,mats.skin);m.name='anny_body';root.add(m);root.updateMatrixWorld(true);m.bind(new THREE.Skeleton(bones,ibm),new THREE.Matrix4());
+  return {scene:root};
 }
-/* Slider -> morph weight. Measured per-morph reach (max vertex move, % of height): cup_min 1.4, cup_max 5.5, firm_min 1.0, firm_max .5,
-   bust detail morphs 1-2. So "bust -1" did nothing, while bust +1 / firm -1 / height +1 over-stretched the skin (flipped triangles,
-   3-4x edge stretch). Weak positive morphs get extrapolated, the violent ones get a soft ceiling. */
-const EFFW={bust:{neg:v=>v,pos:v=>v*(1-.35*v*v)},firm:{neg:v=>.6*v,pos:v=>1.8*v},bustY:{neg:v=>v,pos:v=>1.8*v},bustX:{neg:v=>v,pos:v=>1.5*v},proj:{neg:v=>v,pos:v=>1.5*v},height:{neg:v=>v,pos:v=>v*(1-.25*v*v)}};   // extrapolating a morph backwards (x2) flipped 60 triangles, so negatives stay at 1x
-function effW(k,v){const e=EFFW[k],a=Math.abs(v);return e?(v<0?e.neg(a):e.pos(a)):a}
+// a new build: new skeleton proportions (mode change, or first load). Slider moves within a mode only re-shape (see buildRest).
+function annySetup(){
+  const r=rootState(),B=ANNY.build(annyInput());
+  HUM.A={mode:hm.mode|0,B,J0:B.joints,key:JSON.stringify(annyInput())};
+  setupHuman(annyScene(ANNY,B));setRoot(r);applyAll();
+}
 function applyMorphs(){
   if(!HUM.ready)return;
-  const want={},proc={};
-  for(const s of HSPEC){
-    const r=HUM.res[s.k]||{},v=hm[s.k];
-    if(v<0&&r.neg)want[r.neg]=Math.max(want[r.neg]||0,effW(s.k,v));
-    else if(v>0&&r.pos)want[r.pos]=Math.max(want[r.pos]||0,effW(s.k,v));
-    else if(v&&PROC[s.k])proc[s.k]=v;
+  if(HUM.A&&ANNY){
+    if((hm.mode|0)!==HUM.A.mode){annySetup();return}
+    const inp=annyInput(),key=JSON.stringify(inp);
+    if(key!==HUM.A.key){HUM.A.key=key;HUM.A.B=ANNY.build(inp)}
   }
-  for(const n in hx)if(hx[n]>0&&!BAD.test(n))want[n]=Math.max(want[n]||0,hx[n]);
-  HUM.want=want;HUM.proc=proc;buildRest();
+  buildRest();
 }
 function mkPart(sm,mapB,qs){
   const g=sm.geometry,pa=g.attributes.position,n=pa.count,PT={n,sm};
@@ -535,24 +529,8 @@ function outMesh(PT,mat){
   const m=new THREE.Mesh(g,mat);m.frustumCulled=false;m.castShadow=true;m.receiveShadow=true;m.userData.PT=PT;PT.mesh=m;hum.add(m);
   return m;
 }
-function getMT(PT,name){
-  if(name in PT.mc)return PT.mc[name];
-  const i=PT.dict[name],a=PT.mtA[i];let d=null;
-  if(i!==undefined&&a){
-    d=new Float32Array(PT.n*3);
-    for(let k=0;k<PT.n;k++){
-      let x=a.getX(k),y=a.getY(k),z=a.getZ(k);
-      if(!PT.rel){x-=PT.base[k*3];y-=PT.base[k*3+1];z-=PT.base[k*3+2]}
-      d[k*3]=x;d[k*3+1]=y;d[k*3+2]=z;
-    }
-  }
-  return PT.mc[name]=d;
-}
-function restPart(PT,want){
-  const a=PT.acc;a.set(PT.base);
-  const add=(mn,w)=>{const d=getMT(PT,mn);if(!d)return;for(let i=0;i<a.length;i++)a[i]+=w*d[i]};
-  for(const n in want)if(want[n]>0)add(n,want[n]);
-  for(const c of HUM.corr){const w=(want[c.a]||0)*(want[c.b]||0);if(w>1e-4)add(c.name,w)}   // corrective morphs: A x B
+function restPart(PT){
+  const a=PT.base;
   const e=PT.bind.elements,r=PT.rest;
   for(let i=0;i<PT.n;i++){const x=a[i*3],y=a[i*3+1],z=a[i*3+2];
     r[i*3]=e[0]*x+e[4]*y+e[8]*z+e[12];r[i*3+1]=e[1]*x+e[5]*y+e[9]*z+e[13];r[i*3+2]=e[2]*x+e[6]*y+e[10]*z+e[14]}
@@ -571,13 +549,6 @@ function smoothC(PT,C,list,mask,iters,lam,mu){
     }
     for(let li=0;li<list.length;li++){const c3=list[li]*3;C[c3]=T[c3];C[c3+1]=T[c3+1];C[c3+2]=T[c3+2]}
   }
-}
-function faceSmooth(PT){
-  const L=PT.hlist;if(!L||!L.length)return;
-  const r=PT.rest,C=PT.C;
-  for(let c=0;c<PT.nc;c++){const i=PT.first[c]*3;C[c*3]=r[i];C[c*3+1]=r[i+1];C[c*3+2]=r[i+2]}
-  smoothC(PT,C,L,PT.hmask,40,.55,-.58);   // 40 = how flat the face gets
-  for(let v=0;v<PT.n;v++){const c=PT.canon[v];if(PT.hmask[c]>0){r[v*3]=C[c*3];r[v*3+1]=C[c*3+1];r[v*3+2]=C[c*3+2]}}
 }
 function relaxPart(PT,s){
   if(s<.01)return;
@@ -602,8 +573,8 @@ function calcNormals(PT){
 /* ---- morph -> new rest shape, joints follow the morph, face smoothed ---- */
 function buildRest(){
   const bp=HUM.bodyP;if(!bp)return;
-  for(const PT of HUM.parts)restPart(PT,HUM.want);
-  procApply();
+  if(HUM.A)return annyRest(bp);
+  for(const PT of HUM.parts)restPart(PT);
   const B=HUM.B,Wn=HUM.Wn,Bi=HUM.Bi,r=bp.rest,bh=bp.bh;
   B.forEach((b,i)=>{
     const sl=HUM.bsel[i];let x=0,y=0,z=0;
@@ -613,10 +584,18 @@ function buildRest(){
     Bi[i].copy(Wn[i]).invert();
   });
   B.forEach((b,i)=>{const pi=HUM.hb.get(b.parent),inv=pi!==undefined?Bi[pi]:HUM.pinv[i];b.position.setFromMatrixPosition(Wn[i]).applyMatrix4(inv)});
-  faceSmooth(bp);
   let mn=1e9,mx=-1e9,hmn=1e9;
   for(let i=0;i<bp.n;i++){const y=r[i*3+1];if(y<mn)mn=y;if(y>mx)mx=y;if(bp.hmask[bp.canon[i]]>.5&&y<hmn)hmn=y}
   const sc=hum.scale.x;HUM.height=(mx-mn)*sc;HUM.headH=Math.max(.05,(mx-hmn)*sc);
+  HUM.dirtySkin=true;HUM.eggDirty=true;
+}
+// Anny: the engine gives the new surface and joints directly; bones only move (they stay unrotated in rest, like the file it mimics)
+function annyRest(bp){
+  const A=HUM.A,B=A.B,J=B.joints,J0=A.J0,ix=A.ix||(A.ix=HUM.B.map(b=>ANNY.labels.indexOf(b.name))),Wn=HUM.Wn,Bi=HUM.Bi;
+  bp.rest.set(B.position);
+  HUM.B.forEach((b,i)=>{const j=ix[i]*3;Wn[i].copy(HUM.W0[i]);const e=Wn[i].elements;e[12]+=J[j]-J0[j];e[13]+=J[j+1]-J0[j+1];e[14]+=J[j+2]-J0[j+2];Bi[i].copy(Wn[i]).invert()});
+  HUM.B.forEach((b,i)=>{const pi=HUM.hb.get(b.parent),inv=pi!==undefined?Bi[pi]:HUM.pinv[i];b.position.setFromMatrixPosition(Wn[i]).applyMatrix4(inv)});
+  const sc=hum.scale.x;HUM.height=B.height*sc;HUM.headH=B.height/B.heads*sc;
   HUM.dirtySkin=true;HUM.eggDirty=true;
 }
 function skinNow(){
@@ -641,16 +620,16 @@ function skinNow(){
 }
 
 /* ---- setup after loading the files ---- */
-function setupHuman(g1,g2){
+function setupHuman(g1){
   hum.clear();
-  Object.assign(HUM,{ready:false,rigOK:false,drv:[],map:{},under:[],parts:[],body:null,bodyP:null,egg:null,dirtySkin:true});
-  figure.position.set(0,0,0);hum.rotation.set(0,0,0);hum.scale.setScalar(1);
+  Object.assign(HUM,{ready:false,rigOK:false,drv:[],map:{},parts:[],body:null,bodyP:null,egg:null,dirtySkin:true});
+  figure.position.set(0,0,0);figure.rotation.set(0,0,0);hum.rotation.set(0,0,0);hum.scale.setScalar(1);
   const root=g1.scene,skinned=[];root.traverse(o=>{if(o.isSkinnedMesh)skinned.push(o)});
   if(!skinned.length)throw new Error('no skinned mesh found in the file');
   skinned.sort((a,b)=>b.geometry.attributes.position.count-a.geometry.attributes.position.count);
   const bm=skinned[0];
   root.traverse(o=>{if(o.isMesh)o.visible=false});   // originals (eyes, brows, hair, teeth...) stay hidden; we draw our own skinned copies
-  hum.add(root);hum.updateMatrixWorld(true);
+  hum.add(root);figure.updateMatrixWorld(true);   // whole chain: the figure may still carry the previous body's floor offset
 
   const boneList=[],all=new Map();root.traverse(o=>{if(o.isBone){boneList.push(o);all.set(nm(o),o)}});
   const hbIdx=new Map(boneList.map((b,i)=>[b,i]));
@@ -661,7 +640,7 @@ function setupHuman(g1,g2){
 
   bm.geometry.computeBoundingBox();
   const bb=bm.geometry.boundingBox.clone().applyMatrix4(bm.bindMatrix),modelH=bb.max.y-bb.min.y;
-  hum.scale.setScalar(1.75/modelH);
+  hum.scale.setScalar(HUM.A?1:1.75/modelH);   // Anny is in real metres; a user's file is brought to human size first
   figure.updateMatrixWorld(true);
 
   const prof=Object.values(RIGS).find(r=>r.test.every(t=>all.has(t)));
@@ -680,22 +659,11 @@ function setupHuman(g1,g2){
   const qs=1e4*1.75/modelH;
   const bp=HUM.bodyP=mkPart(bm,b=>hbIdx.get(b),qs);HUM.parts.push(bp);
   HUM.body=outMesh(bp,mats.skin);
-  {const h=bp.bh,n=bp.n;let y0=1e9,y1=-1e9;
-   for(let i=0;i<n;i++){const y=h[i*3+1];if(y<y0)y0=y;if(y>y1)y1=y}
-   const H=y1-y0,mean=(a,b,k)=>{let s=0,c=0;for(let i=0;i<n;i++){const t=(h[i*3+1]-y0)/H,ax=Math.abs(h[i*3])/H;if(t>=a&&t<=b&&ax<.14){s+=k?ax*H:h[i*3+2];c++}}return c?s/c:0};
-   HUM.dim={y0,H,fs:Math.abs(hum.rotation.y)>1?-1:1,cz:mean(.5,.6,0),tx:mean(.3,.44,1),tx2:mean(.12,.26,1)};}
   const headBone=ok?map.head[0].bone:all.get('head');
   const isHead=boneList.map(b=>{for(let o=b;o;o=o.parent)if(o===headBone)return true;return false});
   bp.hmask=new Float32Array(bp.nc);const hl=[];
   for(let c=0;c<bp.nc;c++){const v=bp.first[c];let hw=0;for(let q=0;q<4;q++)if(isHead[bp.idx[v*4+q]])hw+=bp.wt[v*4+q];bp.hmask[c]=sstep(.5,.95,hw);if(bp.hmask[c]>.01)hl.push(c)}
   bp.hlist=Uint32Array.from(hl);
-  if(g2){
-    const us=[];g2.scene.traverse(o=>{if(o.isSkinnedMesh)us.push(o)});
-    for(const sm of us){
-      try{const PT=mkPart(sm,b=>{const t=all.get(nm(b));return t?hbIdx.get(t):0},qs);HUM.parts.push(PT);const m=outMesh(PT,mats.under);m.visible=opts.under;HUM.under.push(m)}
-      catch(e){console.warn('underwear mesh skipped',e)}
-    }
-  }
   // which vertices define where each joint sits after a morph (nearest surface points)
   const K=36,n=bp.n,bhp=bp.bh;
   HUM.bsel=boneList.map((b,i)=>{
@@ -758,24 +726,14 @@ function setupHuman(g1,g2){
   }
   HUM.jointOfBone=boneList.map(b=>{for(let o=b;o;o=o.parent){const j=jb.get(o);if(j)return j}return 'pelvis'});
 
-  // morphs
-  const dict=bm.morphTargetDictionary||{},allNames=Object.keys(dict);
-  HUM.names=allNames.filter(n=>!BAD.test(n)&&!/^corr_/i.test(n));
-  HUM.morphCount=allNames.length;
-  HUM.res={};for(const s of HSPEC)HUM.res[s.k]=resolveSpec(s,HUM.names);
-  HUM.corr=[];for(const nme of allNames){const m=nme.match(/^corr_(.+?)__(.+)$/i);if(m)HUM.corr.push({name:nme,a:m[1],b:m[2]})}
   console.log('[FORM] rig:',prof?prof.name:'UNRECOGNISED','| missing joints:',missing,'| bones:',boneList.map(b=>b.name));
-  console.log('[FORM] morph targets:',allNames);
-  console.log('[FORM] slider -> morph:',Object.fromEntries(Object.entries(HUM.res).map(([k,r])=>[k,`${r.neg||'-'} / ${r.pos||'-'}`])));
-
   HUM.ready=true;
-  {const sh=hm,sx=hx;hm=defaultHm();hx={};hum.scale.setScalar(1);applyMorphs();
-   hum.scale.setScalar(1.65/HUM.height);hm=sh;hx=sx}
-  const found=Object.values(HUM.res).filter(r=>r.neg||r.pos).length,nProc=Object.keys(PROC).length;
-  // PROC sliders (hips, waist, …) are computed procedurally, so only the rest are expected to match a model morph
-  setStat(ok?`Ready · ${prof.name} · ${found}/${HSPEC.length-nProc} morph sliders matched (+${nProc} procedural) · ${HUM.morphCount} morphs · ${bp.n} vertices`
-            :`Model loaded, but its skeleton was not recognised${missing.length?' (missing: '+missing.join(', ')+')':''}, so posing is disabled. See the console (F12).`,!ok);
-  updateHumanUI();renderMorphList();renderMapping();
+  if(HUM.A)applyMorphs();
+  else{buildRest();hum.scale.setScalar(1.65/HUM.height);buildRest()}   // a user's file: shown at 1.65 m, calibration is up to them
+  const modeName=Object.keys(HMODES).find(k=>HMODES[k]===(hm.mode|0));
+  setStat(!ok?`Model loaded, but its skeleton was not recognised${missing.length?' (missing: '+missing.join(', ')+')':''}, so posing is disabled. See the console (F12).`
+    :HUM.A?`Ready · Anny · ${modeName} · ${bp.n} vertices`:`Ready · your file · ${prof.name} · ${bp.n} vertices. The body sliders only shape the built-in model.`,!ok);
+  updateHumanUI();renderMorphList();
   refreshMats();applyAll();
   if(opts.mode==='human')frame();
 }
@@ -795,7 +753,7 @@ function paintHuman(){
 }
 function refreshMats(){
   for(const {m} of parts)m.material=(opts.highlight&&m.userData.joint===sel)?mats.sel:mats[m.userData.kind];
-  if(HUM.body){HUM.body.material=mats.skin;HUM.under.forEach(m=>m.material=mats.under);paintHuman()}
+  if(HUM.body){HUM.body.material=mats.skin;paintHuman()}
 }
 const ray=new THREE.Raycaster(),ndc=new THREE.Vector2();
 const setRay=e=>{const r=dom.getBoundingClientRect();ndc.set((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height*2-1));ray.setFromCamera(ndc,camera)};
@@ -911,7 +869,7 @@ dom.addEventListener('pointerdown',e=>{downPt=(e.button===0&&!drag)?{x:e.clientX
 dom.addEventListener('pointerup',e=>{
   if(!downPt||drag||Math.hypot(e.clientX-downPt.x,e.clientY-downPt.y)>4){downPt=null;return}
   downPt=null;setRay(e);
-  const cand=opts.mode==='man'?pickables.filter(m=>m.visible):(HUM.ready?[HUM.body,HUM.egg,...HUM.under].filter(Boolean):[]);
+  const cand=opts.mode==='man'?pickables.filter(m=>m.visible):(HUM.ready?[HUM.body,HUM.egg].filter(Boolean):[]);
   const hit=ray.intersectObjects(cand,false)[0];if(!hit)return;
   if(hit.object.userData.joint)select(hit.object.userData.joint);
   else if(HUM.rigOK){
@@ -950,13 +908,14 @@ function restore(i){hi=i;loadState(JSON.parse(hist[i]));syncUI();applyAll();save
 const undo=()=>{if(hi>0)restore(hi-1)},redo=()=>{if(hi<hist.length-1)restore(hi+1)};
 
 const LS='form-mannequin-v3';let saveT=0;
-function save(){try{localStorage.setItem(LS,JSON.stringify({body,hm,hx,pose,opts,url:$('#humUrl').value,root:rootState()}))}catch(e){}}
+function save(){try{localStorage.setItem(LS,JSON.stringify({body,hm,hx,pose,opts,root:rootState()}))}catch(e){}}
 function queueSave(){clearTimeout(saveT);saveT=setTimeout(save,300)}
 function loadState(st){
   const b=defaultBody(),h=defaultHm(),p=defaultPose(),x={},num=v=>typeof v==='number'&&isFinite(v);
   if(st&&st.body)for(const k in b){const v=st.body[k];if(num(v))b[k]=clamp(v,BODY_DEFS[k].min,BODY_DEFS[k].max)}
   if(st&&st.hm)for(const k in h){const v=st.hm[k];if(num(v))h[k]=clamp(v,HDEF[k].min,HDEF[k].max)}
-  if(st&&st.hx)for(const n in st.hx){const v=st.hx[n];if(num(v)&&v>0&&!BAD.test(n))x[n]=clamp(v,0,1)}
+  if(st&&st.hm&&Object.values(HMODES).includes(st.hm.mode))h.mode=st.hm.mode;
+  if(st&&st.hx)for(const n in st.hx){const v=st.hx[n];if(num(v)&&v)x[n]=clamp(v,-1,1)}   // Anny's detailed sliders, by label
   if(st&&st.pose)for(const jk in JD)for(const d of JD[jk].dof){const v=st.pose[jk]&&st.pose[jk][d.key];if(num(v))p[jk][d.key]=clamp(v,d.min,d.max)}
   setRoot(st&&st.root);body=b;hm=h;hx=x;pose=p;
 }
@@ -982,32 +941,36 @@ function buildHumanUI(){
     const h=document.createElement('h3');h.textContent=group;box.appendChild(h);
     for(const k of keys){
       const s=HDEF[k];
-      humUI[k]=slider(box,{label:s.label,min:s.min,max:s.max,step:.01,value:hm[k],def:s.def,lo:s.lo,hi:s.hi,
+      humUI[k]=slider(box,{label:s.label,min:s.min,max:s.max,step:s.step??.01,value:hm[k],def:s.def,lo:s.lo,hi:s.hi,
         onInput:v=>{hm[k]=v;applyAll();queueSave()},onChange:commit});
     }
   }
-  chips($('#humChips'),HPRESETS,n=>{hm=Object.assign(defaultHm(),HPRESETS[n]);hx={};syncUI();applyAll();save();commit()});
-  $('#resetHum').onclick=()=>{hm=defaultHm();hx={};syncUI();applyAll();save();commit()};
-  $('#humReload').onclick=()=>loadHuman();
-  $('#humFile').onclick=()=>$('#humFileIn').click();
+  chips($('#humModes'),HMODES,n=>{hm.mode=HMODES[n];syncUI();applyAll();if(opts.mode==='human')frame();save();commit()});
+  chips($('#humChips'),HPRESETS,n=>{hm=Object.assign(defaultHm(),{mode:hm.mode},HPRESETS[n]);syncUI();applyAll();save();commit()});
+  $('#resetHum').onclick=()=>{hm=Object.assign(defaultHm(),{mode:hm.mode});hx={};syncUI();applyAll();save();commit()};
+  $('#humReload').onclick=()=>{ANNY&&(HUM.A=null);loadHuman()};
+  $('#humFile').onclick=()=>{if(confirm(tr('Load your own rigged .glb? It must use the MakeHuman game-engine or default skeleton. Calibration (size, joints, weights) is entirely up to you, and the body sliders only shape the built-in model.')))$('#humFileIn').click()};
   $('#humFileIn').onchange=e=>{const f=e.target.files[0];if(f)loadHuman({file:f});e.target.value=''};
   $('#mfilter').oninput=renderMorphList;
 }
 function updateHumanUI(){
-  for(const k in humUI){
-    const r=HUM.res[k],ok=!!(r&&(r.neg||r.pos))||(k in PROC);
-    humUI[k].row.classList.toggle('dis',!ok);
-    humUI[k].row.title=ok?`${r.neg||'-'} / ${r.pos||'-'}`:'No matching morph found in this model';
-  }
+  const on=!!HUM.A;
+  for(const k in humUI){const dis=!on||(k==='height'&&hm.mode);humUI[k].row.classList.toggle('dis',dis);humUI[k].row.title=!on?'Only for the built-in model':dis?'Set by the heads-tall build':''}
+  document.querySelectorAll('#humModes button').forEach(b=>b.classList.toggle('on',HMODES[b.textContent]===(hm.mode|0)));
 }
+// Anny's detailed body sliders (face ones are left out: the head is a sculpt)
 function renderMorphList(){
   const box=$('#mlist');box.innerHTML='';
-  if(!HUM.ready){box.textContent='Load the model first.';return}
-  const f=($('#mfilter').value||'').toLowerCase().trim();
-  const list=HUM.names.filter(n=>!f||n.toLowerCase().includes(f)),shown=list.slice(0,60);
-  for(const n of shown)slider(box,{label:n.replace(/[<>&]/g,''),min:0,max:1,step:.01,value:hx[n]||0,def:0,
-    onInput:v=>{if(v>0)hx[n]=v;else delete hx[n];applyAll();queueSave()},onChange:commit});
-  if(list.length>shown.length){const p=document.createElement('p');p.className='note';p.textContent=`Showing ${shown.length} of ${list.length}. Type in the filter to narrow it down.`;box.appendChild(p)}
+  if(!ANNY||!HUM.A){box.textContent=tr('Load the built-in model first.');return}
+  const q=($('#mfilter').value||'').toLowerCase().trim().split(/\s+/).filter(Boolean);let g='';
+  for(const e of ANNY.SEC){
+    if(HEADG.test(e.group))continue;
+    const hay=(e.label+' '+e.group+' '+e.neg+' '+e.pos).toLowerCase();if(q.some(w=>!hay.includes(w)))continue;
+    if(e.group!==g){g=e.group;const h=document.createElement('h3');h.textContent=g;box.appendChild(h)}
+    slider(box,{label:e.label,min:-1,max:1,step:.01,value:hx[e.label]||0,def:0,lo:e.neg,hi:e.pos,
+      onInput:v=>{if(v)hx[e.label]=v;else delete hx[e.label];applyAll();queueSave()},onChange:commit});
+  }
+  if(!box.children.length)box.textContent=tr('No match.');
 }
 
 /* ---------- pose UI ---------- */
@@ -1093,7 +1056,6 @@ function buildViewUI(){
   bind('#oRuler','ruler',updateGuides);
   bind('#oHi','highlight',refreshMats);
   bind('#oHandles','handles');
-  bind('#oUnder','under',()=>HUM.under.forEach(m=>m.visible=opts.under));
   $('#mirror').checked=opts.mirror;$('#ground').checked=opts.ground;
 
   const download=(blob,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500)};
@@ -1163,7 +1125,6 @@ new ResizeObserver(resize).observe(view);
   opts.mode='man';
   mats=buildMats(opts.shading);
   setBg(opts.bg);setLight();
-  $('#humUrl').value=(st&&st.url)||MODEL_BASE;
   buildBodyUI();buildHumanUI();buildPoseUI();buildViewUI();
   select('head');
   setMode(wantMode);
@@ -1180,25 +1141,6 @@ const esc=t=>String(t).replace(/[<>&"]/g,'');
   let st=null;try{st=JSON.parse(localStorage.getItem(LS)||'null')}catch(e){}
   opts.guard=st&&st.opts&&typeof st.opts.guard==='boolean'?st.opts.guard:true;
   opts.relax=st&&st.opts&&typeof st.opts.relax==='number'?st.opts.relax:.45;
-}
-
-/* ---------- slider -> morph mapping panel ---------- */
-function renderMapping(){
-  const box=$('#mapBox');if(!box)return;box.innerHTML='';
-  if(!HUM.ready){box.textContent='Load the model first.';return}
-  const opt=cur=>'<option value="">(none)</option>'+HUM.names.map(n=>`<option${n===cur?' selected':''}>${esc(n)}</option>`).join('');
-  for(const s of HSPEC){
-    const r=HUM.res[s.k]||{},w=document.createElement('div');
-    w.innerHTML=`<div class="note">${s.label}</div><div class="fld"><select data-k="${s.k}" data-d="neg" style="width:48%">${opt(r.neg)}</select><select data-k="${s.k}" data-d="pos" style="width:48%">${opt(r.pos)}</select></div>`;
-    box.appendChild(w);
-  }
-  box.onchange=e=>{
-    const t=e.target,k=t.dataset.k;if(!k)return;
-    const o=OVR[k]=OVR[k]||{neg:HUM.res[k].neg,pos:HUM.res[k].pos};o[t.dataset.d]=t.value||null;
-    HUM.res[k]={neg:o.neg,pos:o.pos};
-    try{localStorage.setItem('form-hmap',JSON.stringify(OVR))}catch(_){}
-    updateHumanUI();applyAll();
-  };
 }
 
 /* ---------- pose guard: collisions ---------- */
@@ -1360,8 +1302,6 @@ const impNote=t=>{const e=$('#impStat');if(e)e.textContent=t};
   const rx=document.createElement('div');$('#resetHum').parentElement.before(rx);
   slider(rx,{label:'Skin smoothing',min:0,max:1,step:.01,value:opts.relax,def:.45,lo:'raw',hi:'smooth',
     onInput:v=>{opts.relax=v;HUM.dirtySkin=true;HUM.eggDirty=true;queueSave()}});
-  $('#mlist').closest('details').insertAdjacentHTML('afterend','<details><summary>Slider to morph mapping</summary><div class="note">If a slider is greyed out or does the wrong thing, pick the right morph here (left = negative end, right = positive end).</div><div id="mapBox"></div></details>');
-  renderMapping();
 
   $('#load').textContent='Load / import pose';
   $('#save').insertAdjacentHTML('afterend','<button id="glb">Export GLB</button>');
@@ -1497,148 +1437,12 @@ dom.addEventListener('pointerup',e=>{
   if(!p0||drag||gdrag||tc.axis||Math.hypot(e.clientX-p0.x,e.clientY-p0.y)>4)return;
   setRay(e);
   const ph=ray.intersectObjects(props,true)[0],
-        cand=opts.mode==='man'?pickables.filter(m=>m.visible):(HUM.ready?[HUM.body,...HUM.under].filter(Boolean):[]),
+        cand=opts.mode==='man'?pickables.filter(m=>m.visible):(HUM.ready?[HUM.body].filter(Boolean):[]),
         fh=ray.intersectObjects(cand,false)[0];
   if(ph&&(!fh||ph.distance<fh.distance)){let o=ph.object;while(o.parent&&!o.userData.prop)o=o.parent;selectProp(o)}
   else if(fh&&gz.prop){gz.prop=null;gizmoSet();propUI()}
 });
 gizmoSet();propUI();extrasReady=true;
-/* ===== natural torso/hips deformation (skin-weight regions, normal inflation, smoothed field) ===== */
-const AMP={hips:.04,glutes:.05,belly:.06,waist:.05,thighs:.04,calves:.03,shoulders:.04};   // fraction of body height at slider = 1
-const gau=(t,c,s)=>Math.exp(-(((t-c)/s)**2));
-function buildRW(bp){
-  const n=bp.n,jb=HUM.jointOfBone,R={T:new Float32Array(n),H:new Float32Array(n),K:new Float32Array(n),A:new Float32Array(n)};
-  const cls={pelvis:'T',lumbar:'T',chest:'T',hipL:'H',hipR:'H',kneeL:'K',kneeR:'K',ankleL:'K',ankleR:'K'};
-  for(let v=0;v<n;v++)for(let q=0;q<4;q++){
-    const w=bp.wt[v*4+q];if(!w)continue;const j=jb[bp.idx[v*4+q]];
-    const c=cls[j]||(/^(clav|shoulder|elbow|wrist)/.test(j)?'A':null);if(c)R[c][v]+=w;
-  }
-  bp.RW=R;
-}
-function restNormals(PT){
-  const o=PT.rest,ix=PT.index,cv=PT.canon,A=PT.tmp,N=PT.rn||(PT.rn=new Float32Array(PT.n*3));A.fill(0);
-  for(let t=0;t<ix.length;t+=3){
-    const i0=ix[t]*3,i1=ix[t+1]*3,i2=ix[t+2]*3;
-    const ax=o[i1]-o[i0],ay=o[i1+1]-o[i0+1],az=o[i1+2]-o[i0+2],bx=o[i2]-o[i0],by=o[i2+1]-o[i0+1],bz=o[i2+2]-o[i0+2];
-    const nx=ay*bz-az*by,ny=az*bx-ax*bz,nz=ax*by-ay*bx;
-    for(const v of [ix[t],ix[t+1],ix[t+2]]){const c=cv[v]*3;A[c]+=nx;A[c+1]+=ny;A[c+2]+=nz}
-  }
-  for(let v=0;v<PT.n;v++){const c=cv[v]*3,l=Math.hypot(A[c],A[c+1],A[c+2])||1;N[v*3]=A[c]/l;N[v*3+1]=A[c+1]/l;N[v*3+2]=A[c+2]/l}
-  return N;
-}
-/* Procedural shape fields. Measured on the default body (t = height fraction): waist is narrowest at t~.62, the pelvis widest at t~.44,
-   the briefs' top edge sits at t~.53 and the bust peaks at t~.70. Every band is centred on its own landmark with a skewed falloff so
-   one slider cannot reach the next landmark (waist used to reshape the ribcage/bust, hips flared above the briefs into a ledge). */
-const skew=(t,c,up,dn)=>gau(t,c,t>c?up:dn);
-function procField(bp,P){
-  const {y0,H,fs}=HUM.dim,r=bp.rest,N=restNormals(bp),R=bp.RW,n=bp.n,F=bp.pf||(bp.pf=new Float32Array(n*3));
-  const hp=P.hips||0,wa=P.waist||0,th=P.thighs||0,ca=P.calves||0,sh=P.shoulders||0;
-  const be=(P.belly||0)<0?(P.belly||0)*.55:(P.belly||0);   // a sunken belly goes concave fast, so the negative side is gentler
-  for(let v=0;v<n;v++){
-    const i=v*3,t=(r[i+1]-y0)/H,x=r[i],ax=Math.abs(x)/H,sg=x<0?-1:1;
-    const l=Math.hypot(N[i],N[i+2])||1,hx=N[i]/l,hz=N[i+2]/l,fr=hz*fs;
-    const T=R.T[v],Hh=R.H[v],K=R.K[v],A=R.A[v],tor=Math.min(1,T+Hh),out=sstep(-.3,.5,hx*sg)*.65+.35;
-    let dx=0,dz=0,w;
-    if(hp){w=tor*skew(t,.485,.03,.05)*sstep(0,.6,hx*sg)*(.3+.7*sstep(0,.7,Math.abs(hx)))*AMP.hips*H*hp;dx+=hx*w;dz+=hz*w*.45}   // outward-facing only: inner thighs must not be pushed into each other
-    if(be){w=T*skew(t,.545,.04,.055)*sstep(0,.45,fr)*Math.exp(-((ax/.075)**2))*AMP.belly*H*be;dx+=hx*w*.4;dz+=hz*w}
-    if(wa){w=T*skew(t,.62,.028,.04)*AMP.waist*H*wa;dx+=hx*w;dz+=hz*w*.8}
-    if(th){w=Hh*gau(t,.37,.09)*out*AMP.thighs*H*th;dx+=hx*w;dz+=hz*w}
-    if(ca){w=K*gau(t,.21,.06)*out*AMP.calves*H*ca;dx+=hx*w;dz+=hz*w}
-    if(sh)dx+=sg*AMP.shoulders*H*(sh<0?sh*.55:sh)*(A+.5*T*gau(t,.80,.04)*sstep(.05,.14,ax));
-    F[i]=dx;F[i+1]=0;F[i+2]=dz;
-  }
-}
-function smoothField(PT,F){
-  const C=PT.C,T=PT.pftmp||(PT.pftmp=new Float32Array(PT.nc*3)),st=PT.st,adj=PT.adj,nc=PT.nc;
-  for(let c=0;c<nc;c++){const i=PT.first[c]*3;C[c*3]=F[i];C[c*3+1]=F[i+1];C[c*3+2]=F[i+2]}
-  for(let it=0;it<10;it++){
-    for(let c=0;c<nc;c++){
-      const s0=st[c],s1=st[c+1],c3=c*3;
-      if(s1===s0){T[c3]=C[c3];T[c3+1]=C[c3+1];T[c3+2]=C[c3+2];continue}
-      let x=0,y=0,z=0;for(let k=s0;k<s1;k++){const q=adj[k]*3;x+=C[q];y+=C[q+1];z+=C[q+2]}
-      const m=.6/(s1-s0);T[c3]=C[c3]*.4+x*m;T[c3+1]=C[c3+1]*.4+y*m;T[c3+2]=C[c3+2]*.4+z*m;
-    }
-    C.set(T);
-  }
-  for(let v=0;v<PT.n;v++){const c=PT.canon[v]*3;F[v*3]=C[c];F[v*3+1]=C[c+1];F[v*3+2]=C[c+2]}
-}
-function nearestVerts(PT,bp){
-  // Spatial hash keeps underwear-to-body matching practical on dense meshes.
-  const a=PT.rest,b=bp.rest,out=new Uint32Array(PT.n),m=bp.n,cell=.025,grid=new Map();
-  const key=(x,y,z)=>`${Math.floor(x/cell)},${Math.floor(y/cell)},${Math.floor(z/cell)}`;
-  for(let j=0;j<m;j++){const k=key(b[j*3],b[j*3+1],b[j*3+2]);let q=grid.get(k);if(!q)grid.set(k,q=[]);q.push(j)}
-  for(let i=0;i<PT.n;i++){
-    const x=a[i*3],y=a[i*3+1],z=a[i*3+2],gx=Math.floor(x/cell),gy=Math.floor(y/cell),gz=Math.floor(z/cell);let bd=Infinity,bi=0;
-    for(let rad=0;rad<8;rad++){
-      for(let xx=gx-rad;xx<=gx+rad;xx++)for(let yy=gy-rad;yy<=gy+rad;yy++)for(let zz=gz-rad;zz<=gz+rad;zz++){
-        if(rad&&Math.max(Math.abs(xx-gx),Math.abs(yy-gy),Math.abs(zz-gz))!==rad)continue;
-        const q=grid.get(`${xx},${yy},${zz}`);if(!q)continue;
-        for(const j of q){const dx=b[j*3]-x,dy=b[j*3+1]-y,dz=b[j*3+2]-z,d=dx*dx+dy*dy+dz*dz;if(d<bd){bd=d;bi=j}}
-      }
-      if(bd<Infinity&&bd<Math.pow(rad*cell,2))break;
-    }
-    out[i]=bi;
-  }
-  return out;
-}
-function procApply(){
-  const P=HUM.proc,bp=HUM.bodyP;
-  if(!bp||!HUM.dim||!P||!Object.keys(P).length)return;
-  if(!bp.RW)buildRW(bp);
-  for(const PT of HUM.parts)if(PT!==bp&&!PT.near)PT.near=nearestVerts(PT,bp);
-  procField(bp,P);smoothField(bp,bp.pf);
-  const F=bp.pf;
-  for(const PT of HUM.parts){
-    const r=PT.rest;
-    if(PT===bp)for(let i=0;i<F.length;i++)r[i]+=F[i];
-    else for(let v=0;v<PT.n;v++){const j=PT.near[v]*3;r[v*3]+=F[j];r[v*3+1]+=F[j+1];r[v*3+2]+=F[j+2]}
-    gluteBump(PT,P.glutes||0);thighBack(PT,P.thighB||0,P.glutes||0);
-  }
-}
-const GLUTE_K=.2;   // internal gain on the glutes slider
-const GL={y:.5,up:.085,down:.08,w:.06,cx:.047,back:.05,lift:.01,pow:.38,powUp:1.7,hollow:.3,gW:.5,gUp:.5,gDown:.9,gCx:.2};   // fractions of body height; fuller lower falloff
-const lerpG=(a,b,t)=>a+(b-a)*t;
-function gluteBump(PT,g){
-  if(!g)return;
-  const {y0,H,fs,cz}=HUM.dim,r=PT.rest,a=Math.min(1,Math.abs(g));
-  // Match added glute volume to the active human height morph (shorter/taller).
-  const hs=1+Math.max(-1,Math.min(1,Number(hm.height)||0))*.12,A=g*GLUTE_K*hs;
-  const w=GL.w*hs*(1+GL.gW*a),up=GL.up*hs*(1+GL.gUp*a),dn=GL.down*hs*(1+GL.gDown*a),cx=GL.cx*hs*(1+GL.gCx*a),hc=GL.y+up*1.1;
-  for(let i=0;i<PT.n;i++){
-    const t=(r[i*3+1]-y0)/H;if(t<GL.y-dn||t>hc+.12)continue;
-    const m=sstep(0,.04,(cz-r[i*3+2])*fs/H);if(m<=0)continue;
-    const ax=Math.abs(r[i*3])/H,dx=(ax-cx)/w,du=Math.max(0,(t-GL.y)/up),dy=t>GL.y?du:(t-GL.y)/dn,q=1-dx*dx-dy*dy;
-    let zb=0,yy=0;
-    if(q>0){const k=Math.pow(q,lerpG(GL.pow,GL.powUp,sstep(0,.7,du)))*sstep(0,.2,q)*m*A;zb=GL.back*k;yy=GL.lift*k}
-    zb-=GL.hollow*GL.back*A*gau(t,hc,.04)*(1-sstep(.06,.16,ax))*m;
-    r[i*3+2]-=fs*H*zb;r[i*3+1]+=H*yy;
-  }
-}
-const TB={top:.49,mid:.40,bot:.30,rad:.058,back:.03}; // posterior thigh blends into the lower glute instead of forming a second shelf
-function thighBack(PT,v,g=0){
-  if(!v)return;
-  const {y0,H,fs,cz,tx}=HUM.dim,r=PT.rest;
-  // Scale posterior-thigh width and depth with the same active height morph as the glutes.
-  const hs=1+Math.max(-1,Math.min(1,Number(hm.height)||0))*.12;
-  // Keep the thigh's own footprint independent of glute slider/radius.
-  // Use a fixed anatomical seam so increasing glutes cannot erase thigh fullness.
-  const gluteLower=GL.y-GL.down;
-  for(let i=0;i<PT.n;i++){
-    const t=(r[i*3+1]-y0)/H;if(t<TB.bot||t>TB.top+.035)continue;
-    const dx=(Math.abs(r[i*3])-tx)/(TB.rad*hs*H);if(dx*dx>=1)continue;
-    const m=sstep(-.03,.01,(cz-r[i*3+2])*fs/H);if(m<=0)continue;
-    const f=sstep(TB.bot,TB.mid,t)*(1-sstep(TB.top-.01,TB.top+.035,t));
-    // Treat posterior-thigh fullness as a continuation of the lower glute:
-    // where the glute already has a strong footprint, smoothly yield to it;
-    // below its falloff, the thigh adds supporting mass without a second shelf.
-    // Fade only across the fixed seam; do not subtract thigh volume where
-    // the glute bump grows, since that made the thighs look artificially smaller.
-    const blend=1-sstep(gluteLower-.035,gluteLower+.085,t);
-    r[i*3+2]-=fs*TB.back*hs*H*v*f*blend*m*Math.pow(1-dx*dx,1.5);
-  }
-}
-
-
 /* ===== FORM v6: camera, theme, pose library, BVH ===== */
 controls.mouseButtons.MIDDLE=THREE.MOUSE.PAN;
 controls.touches.TWO=THREE.TOUCH.DOLLY_PAN;

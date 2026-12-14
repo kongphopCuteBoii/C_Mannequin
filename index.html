@@ -65,17 +65,14 @@
         <div class="stat" id="humStat">Not loaded</div>
         <div class="toolbar"><button id="humReload">Reload</button><button id="humFile">Load .glb file…</button></div>
         <input type="file" id="humFileIn" accept=".glb,.gltf" hidden>
-        <details><summary>Model source</summary>
-          <input type="text" id="humUrl">
-          <div class="note">A folder URL containing base_body.glb, or a direct link to a .glb.</div>
-        </details>
-        <label class="chk"><input type="checkbox" id="oUnder" checked> Underwear layer</label>
+        <h3>Heads tall</h3>
+        <div class="chips" id="humModes"></div>
         <h3>Body presets</h3>
         <div class="chips" id="humChips"></div>
         <div id="humSliders"></div>
         <div class="toolbar"><button id="resetHum">Reset body</button></div>
-        <details><summary>All model morphs (advanced)</summary>
-          <input type="text" id="mfilter" placeholder="filter by name…">
+        <details><summary>Detailed body sliders</summary>
+          <input type="text" id="mfilter" placeholder="filter…">
           <div id="mlist"></div>
         </details>
       </div>
