@@ -1,4 +1,5 @@
-# pack.py SANDBOX_DIR RIG_NPZ OUT_DIR
+# pack.py SANDBOX_DIR RIG_NPZ EXPORT_JSON OUT_DIR
+#   EXPORT_JSON: any tests/t_expt.js export (hide face + subdivision on); only its triangle list is used (same in every mode)
 # Packs the sandbox body data for the web:
 #   body.<hash>.bin.gz  : the body blob (plain gzip, no base64)
 #   meta.<hash>.bin.gz  : [u32 json length][json][pad to 8][typed arrays]; every big number list in meta.json becomes
@@ -7,7 +8,7 @@
 #   manifest.json       : {"v":1, "body":..., "meta":...}  (the only file fetched without the cache)
 # Also adds meta.pose (game-engine rig for posing, from spike/rig_reg.py) and drops the unused head candidates.
 import sys,os,json,gzip,base64,hashlib,struct,numpy as np
-src,rig,out=sys.argv[1:4];os.makedirs(out,exist_ok=True)
+src,rig,exp,out=sys.argv[1:5];os.makedirs(out,exist_ok=True)
 meta=json.load(open(os.path.join(src,'meta.json')))
 body=gzip.decompress(base64.b64decode(open(os.path.join(src,'body.txt'),'rb').read()))
 
@@ -19,6 +20,19 @@ nb=len(z['labels']);w=z['vbw'];w=w/np.maximum(w.sum(1,keepdims=True),1e-12)
 meta['pose']={'rig':'game_engine','labels':[str(s) for s in z['labels']],'parents':[int(p) for p in z['parents']],
   'vbi':z['vbi'].astype(np.uint8).ravel().tolist(),'vbw':np.round(w*65535).astype(np.uint16).ravel().tolist(),'vbk':int(z['vbi'].shape[1]),
   'ridx':z['ridx'].astype(np.uint16).ravel().tolist(),'rw':z['rw'].astype(np.float32).ravel().tolist(),'rk':int(z['ridx'].shape[1])}
+# skin weights for every render vertex (subdivided, blank-face mesh): base verts keep Anny's, the rest diffuse over the
+# triangle graph (uniform, 400 Jacobi steps, as in spike/build_glb.py); top 4 per vertex. Topology only, so one set fits all modes.
+import scipy.sparse as sps
+I=np.array(json.load(open(exp))['I'],np.int64).reshape(-1,3);NV=meta['nv'];n=int(I.max())+1
+W=np.zeros((n,nb));vbi=z['vbi']
+for k in range(vbi.shape[1]):W[np.arange(NV),vbi[:,k]]+=z['vbw'][:,k]
+used=np.zeros(n,bool);used[I.ravel()]=True;known=np.zeros(n,bool);known[:NV]=True;known&=W.sum(1)>0
+e=np.concatenate([I[:,[0,1]],I[:,[1,2]],I[:,[2,0]]]);e=np.concatenate([e,e[:,::-1]])
+A=sps.coo_matrix((np.ones(len(e)),(e[:,0],e[:,1])),shape=(n,n)).tocsr();A.data[:]=1;Dn=sps.diags(1/np.maximum(np.asarray(A.sum(1)).ravel(),1))@A
+unk=np.where(used&~known)[0]
+for it in range(400):W[unk]=(Dn@W)[unk]
+idx=np.argsort(-W,1)[:,:4];wt=np.take_along_axis(W,idx,1);wt/=np.maximum(wt.sum(1,keepdims=True),1e-12);wt[~used]=0;idx[~used]=0
+meta['pose'].update({'n':n,'sbi':idx.astype(np.uint8).ravel().tolist(),'sbw':np.round(wt*65535).astype(np.uint16).ravel().tolist()})
 F32=set(['pose.rw'])
 
 INT=[(np.uint8,0,255),(np.int8,-128,127),(np.uint16,0,65535),(np.int16,-32768,32767),(np.uint32,0,2**32-1),(np.int32,-2**31,2**31-1)]

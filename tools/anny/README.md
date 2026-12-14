@@ -54,7 +54,7 @@ Result (13 Dec 2026):
 
 ## Web packing (`pipeline/pack.py`, `web/annypack.js`)
 
-`pack.py SANDBOX_DIR RIG_NPZ OUT_DIR` turns `sandbox/body.txt` + `meta.json` (9.3 MB) into gzipped binaries the site can load (6.0 MB):
+`pack.py SANDBOX_DIR RIG_NPZ EXPORT_JSON OUT_DIR` turns `sandbox/body.txt` + `meta.json` (9.3 MB) into gzipped binaries the site can load (6.3 MB). `EXPORT_JSON` is any `tests/t_expt.js` export; only its triangle list is used.
 
 - `body.<hash>.bin.gz`: the body data.
 - `meta.<hash>.bin.gz`: a JSON header plus typed arrays. It also carries the posing rig from `spike/rig_ge.npz` (bone names, parents, skin weights, joint regressors).
@@ -63,3 +63,16 @@ Result (13 Dec 2026):
 `annypack.js` loads them in the browser (`loadAnnyPack(dir)`, with download progress), unzipping with `DecompressionStream`.
 
 The output lives in `assets/anny/`. `tests/t_pack.js URL PREFIX` exports every mode. On 14 Dec 2026, the packed sandbox gave bit-identical meshes to the original in all six modes, with no page errors.
+
+## Site engine (`js/anny.js`)
+
+`web/make_engine.py sandbox/index.html ../../js/anny.js` generates the module from the sandbox page. It copies the engine code exactly and leaves out the page, three.js and the UI. Edit the sandbox, then regenerate; never edit `js/anny.js` by hand.
+
+```js
+const A = await createAnny('assets/anny/', bytes => ...);   // ~1 s after download
+const B = A.build({ph, loc, bust, waist, cm, mode});        // 40-120 ms
+// B.position (Float32Array, Y-up, metres), B.joints (53 x 3), B.height, B.heads
+// A.index, A.skinIndex / A.skinWeight (4 per vertex), A.labels / A.parents (game-engine rig), A.DEF, A.PRESET, A.SEC ...
+```
+
+The faceless, subdivided body has 44,526 vertices. `tests/t_engine.js` runs every mode plus custom bodies and checks the engine against the sandbox page. On 14 Dec 2026, positions and triangles were bit-identical in every case, with no page errors.
