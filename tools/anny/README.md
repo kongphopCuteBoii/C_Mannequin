@@ -78,3 +78,7 @@ const B = A.build({ph, loc, bust, waist, cm, mode});        // 40-120 ms
 The faceless, subdivided body has 44,526 vertices. `make_engine.py` finds the engine code by marker lines (`const arr=`, `function solve(`, ...), so edits to the sandbox can move lines freely.
 
 Speed (14 Dec 2026): the face smoothing and blank-face solver read flat typed arrays instead of nested arrays and Maps. The arithmetic order is unchanged, and 18 reference bodies (every mode, plus random sliders) are bit-identical before and after. One rebuild takes ~35 ms on a desktop and ~150 ms on a 4x-throttled CPU (a mid-range phone). The site rebuilds at most once per frame while a slider is dragged. `tests/t_engine.js` runs every mode plus custom bodies and checks the engine against the sandbox page. On 14 Dec 2026, positions and triangles were bit-identical in every case, with no page errors.
+
+## Site QA (`tests/qa/`)
+
+`t_qa.js` drives the whole site in a headless browser. It covers both figures, all six builds, presets, the detailed slider filter, credits, undo/redo, BVH import (`qa_pose.bvh` is a small hand-written test file), GLB/PNG export, saved projects and autosave across a reload, loading a user's rigged GLB and going back to Anny, Thai, and a phone-sized screen. It also fails on any page error or failed request. On 14 Dec 2026 it passed 24/24.

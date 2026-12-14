@@ -7,8 +7,7 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {TransformControls} from 'three/addons/controls/TransformControls.js';
 
-/* Third-party human model (MakeHuman/MPFB based). Check the repo licence before client delivery.
-   For stability, replace "@master" with a specific commit hash once you have a version you like. */
+/* Human mode: the Anny body (js/anny.js, data in assets/anny/). Credits and licences: README.md and LICENSES/. */
 const DEG=Math.PI/180,{lerp,clamp}=THREE.MathUtils;
 const V3=THREE.Vector3,Q=THREE.Quaternion;
 const $=(s,r=document)=>r.querySelector(s);

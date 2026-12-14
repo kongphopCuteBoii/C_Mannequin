@@ -99,7 +99,7 @@ Object.assign(TH,{
 'Age (years)':'อายุ (ปี)','Weight':'น้ำหนัก','Buttocks':'ก้น','Cup size':'ขนาดคัพ','African':'แอฟริกัน','Asian':'เอเชียน','Caucasian':'คอเคเซียน','Ancestry mix':'สัดส่วนเชื้อสาย',
 'Heads tall':'สูงกี่หัว','Realistic':'สมจริง','6 heads':'6 หัว','5 heads':'5 หัว','4 heads':'4 หัว','3 heads':'3 หัว','2 heads':'2 หัว',
 'Detailed body sliders':'Slider รูปร่างแบบละเอียด','filter…':'ค้นหา…','smaller':'เล็กลง','fuller':'อวบขึ้น',
-'Only for the built-in model':'ใช้ได้กับโมเดลในตัวเท่านั้น','Set by the heads-tall build':'ถูกกำหนดโดยสัดส่วนสูงกี่หัว',
+'Credits':'เครดิต','Head sculpts: Cucumb3r.':'ปั้นศีรษะ: Cucumb3r','Only for the built-in model':'ใช้ได้กับโมเดลในตัวเท่านั้น','Set by the heads-tall build':'ถูกกำหนดโดยสัดส่วนสูงกี่หัว',
 'Load the built-in model first.':'โหลดโมเดลในตัวก่อน','No match.':'ไม่พบรายการ',
 'Load your own rigged .glb? It must use the MakeHuman game-engine or default skeleton. Calibration (size, joints, weights) is entirely up to you, and the body sliders only shape the built-in model.':'โหลดไฟล์ .glb ที่ผูกโครงกระดูกของคุณเอง? ต้องใช้ skeleton แบบ MakeHuman game-engine หรือ default การปรับเทียบทั้งหมด (ขนาด ข้อต่อ น้ำหนักการผูกผิว) เป็นความรับผิดชอบของคุณเอง และ Slider รูปร่างใช้ได้กับโมเดลในตัวเท่านั้น',
 'Torso':'ลำตัว','Breast':'หน้าอก','Hips & buttocks':'สะโพกและก้น','Legs':'ขา','Feet':'เท้า','Arms':'แขน','Hands':'มือ',
