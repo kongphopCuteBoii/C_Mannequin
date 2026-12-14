@@ -910,12 +910,27 @@ const undo=()=>{if(hi>0)restore(hi-1)},redo=()=>{if(hi<hist.length-1)restore(hi+
 const LS='form-mannequin-v3';let saveT=0;
 function save(){try{localStorage.setItem(LS,JSON.stringify({body,hm,hx,pose,opts,root:rootState()}))}catch(e){}}
 function queueSave(){clearTimeout(saveT);saveT=setTimeout(save,300)}
+/* Saves from before the Anny model have old-style human sliders (sex -1..1, age 0..1, hips, glutes, ...). Convert them to the closest Anny ones. */
+function migrateHuman(o,hx0){
+  const num=v=>typeof v==='number'&&isFinite(v),g=k=>num(o[k])?o[k]:0,h={},x={};
+  h.gender=clamp((g('sex')+1)/2,0,1);h.age=Math.round(25+clamp(g('age'),0,1)*45);
+  h.height=clamp(.5+.5*g('height'),0,1);h.weight=clamp(.5+.5*g('weight'),0,1);h.muscle=clamp(.5+.5*g('muscle'),0,1);h.proportions=clamp(.5+.5*g('prop'),0,1);
+  h.waist=clamp(g('waist'),-1,1);h.Buttocks=clamp(g('glutes'),-1,1.5);h['Thigh thickness']=clamp(g('thighs'),-1,1.5);h['Thigh backside']=clamp(g('thighB'),-1,1.5);
+  h.bust=clamp(g('bust'),-1,1.5);h.firmness=clamp(.5+.5*g('firm'),0,1);
+  const put=(label,v)=>{if(Math.abs(v)>1e-3)x[label]=clamp(v,-1,1)};
+  put('Shoulder width',g('shoulders'));put('Hip width',.8*g('hips'));put('Calf girth',g('calves'));put('Pregnancy',.4*Math.max(0,g('belly')));
+  put('Breast height',g('bustY'));put('Breast spacing',g('bustX'));put('Breast pointiness',g('proj'));
+  return {h,x};
+}
 function loadState(st){
   const b=defaultBody(),h=defaultHm(),p=defaultPose(),x={},num=v=>typeof v==='number'&&isFinite(v);
   if(st&&st.body)for(const k in b){const v=st.body[k];if(num(v))b[k]=clamp(v,BODY_DEFS[k].min,BODY_DEFS[k].max)}
-  if(st&&st.hm)for(const k in h){const v=st.hm[k];if(num(v))h[k]=clamp(v,HDEF[k].min,HDEF[k].max)}
-  if(st&&st.hm&&Object.values(HMODES).includes(st.hm.mode))h.mode=st.hm.mode;
-  if(st&&st.hx)for(const n in st.hx){const v=st.hx[n];if(num(v)&&v)x[n]=clamp(v,-1,1)}   // Anny's detailed sliders, by label
+  if(st&&st.hm&&'sex' in st.hm&&!('gender' in st.hm)){const m=migrateHuman(st.hm,st.hx);Object.assign(h,m.h);Object.assign(x,m.x)}   // old kblood-era save
+  else{
+    if(st&&st.hm)for(const k in h){const v=st.hm[k];if(num(v)&&HDEF[k])h[k]=clamp(v,HDEF[k].min,HDEF[k].max)}
+    if(st&&st.hm&&Object.values(HMODES).includes(st.hm.mode))h.mode=st.hm.mode;
+    if(st&&st.hx)for(const n in st.hx){const v=st.hx[n];if(num(v)&&v&&/^[A-Z]/.test(n))x[n]=clamp(v,-1,1)}   // Anny's detailed sliders, by label (old morph names are dropped)
+  }
   if(st&&st.pose)for(const jk in JD)for(const d of JD[jk].dof){const v=st.pose[jk]&&st.pose[jk][d.key];if(num(v))p[jk][d.key]=clamp(v,d.min,d.max)}
   setRoot(st&&st.root);body=b;hm=h;hx=x;pose=p;
 }
@@ -1119,7 +1134,7 @@ new ResizeObserver(resize).observe(view);
 (function init(){
   let st=null;
   try{st=JSON.parse(localStorage.getItem(LS)||'null')}catch(e){}
-  loadState(st);
+  loadState(st);try{localStorage.removeItem('form-hmap')}catch(e){}   // old slider-to-morph overrides: not used any more
   if(st&&st.opts)for(const k in opts)if(k in st.opts)opts[k]=st.opts[k];
   const wantMode=opts.mode==='human'?'human':'man';
   opts.mode='man';
