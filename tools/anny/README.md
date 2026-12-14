@@ -75,4 +75,6 @@ const B = A.build({ph, loc, bust, waist, cm, mode});        // 40-120 ms
 // A.index, A.skinIndex / A.skinWeight (4 per vertex), A.labels / A.parents (game-engine rig), A.DEF, A.PRESET, A.SEC ...
 ```
 
-The faceless, subdivided body has 44,526 vertices. `tests/t_engine.js` runs every mode plus custom bodies and checks the engine against the sandbox page. On 14 Dec 2026, positions and triangles were bit-identical in every case, with no page errors.
+The faceless, subdivided body has 44,526 vertices. `make_engine.py` finds the engine code by marker lines (`const arr=`, `function solve(`, ...), so edits to the sandbox can move lines freely.
+
+Speed (14 Dec 2026): the face smoothing and blank-face solver read flat typed arrays instead of nested arrays and Maps. The arithmetic order is unchanged, and 18 reference bodies (every mode, plus random sliders) are bit-identical before and after. One rebuild takes ~35 ms on a desktop and ~150 ms on a 4x-throttled CPU (a mid-range phone). The site rebuilds at most once per frame while a slider is dragged. `tests/t_engine.js` runs every mode plus custom bodies and checks the engine against the sandbox page. On 14 Dec 2026, positions and triangles were bit-identical in every case, with no page errors.

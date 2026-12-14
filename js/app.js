@@ -973,6 +973,8 @@ function buildBodyUI(){
 }
 
 /* ---------- human body UI ---------- */
+// slider drags fire faster than a body rebuild (~50 ms): rebuild once per frame, with the latest values
+let rbF=0;function rebuildSoon(){if(!rbF)rbF=requestAnimationFrame(()=>{rbF=0;applyAll();queueSave()})}
 function buildHumanUI(){
   const box=$('#humSliders');
   for(const [group,keys] of HGROUPS){
@@ -980,7 +982,7 @@ function buildHumanUI(){
     for(const k of keys){
       const s=HDEF[k];
       humUI[k]=slider(box,{label:s.label,min:s.min,max:s.max,step:s.step??.01,value:hm[k],def:s.def,lo:s.lo,hi:s.hi,
-        onInput:v=>{hm[k]=v;applyAll();queueSave()},onChange:commit});
+        onInput:v=>{hm[k]=v;rebuildSoon()},onChange:commit});
     }
   }
   chips($('#humModes'),HMODES,n=>{hm.mode=HMODES[n];syncUI();applyAll();if(opts.mode==='human')frame();save();commit()});
@@ -1006,7 +1008,7 @@ function renderMorphList(){
     const hay=(e.label+' '+e.group+' '+e.neg+' '+e.pos).toLowerCase();if(q.some(w=>!hay.includes(w)))continue;
     if(e.group!==g){g=e.group;const h=document.createElement('h3');h.textContent=g;box.appendChild(h)}
     slider(box,{label:e.label,min:-1,max:1,step:.01,value:hx[e.label]||0,def:0,lo:e.neg,hi:e.pos,
-      onInput:v=>{if(v)hx[e.label]=v;else delete hx[e.label];applyAll();queueSave()},onChange:commit});
+      onInput:v=>{if(v)hx[e.label]=v;else delete hx[e.label];rebuildSoon()},onChange:commit});
   }
   if(!box.children.length)box.textContent=tr('No match.');
 }

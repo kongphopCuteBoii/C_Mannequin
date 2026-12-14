@@ -76,6 +76,7 @@ function mkSUB(Fx,n0=NV){const key=(a,b)=>a<b?a*65536+b:b*65536+a,eid=new Map,op
  for(let e=0;e<ne;e++){const a=EE[e*2],b=EE[e*2+1];nb[a].push(b);nb[b].push(a);if(opp[e].length<2){bnd[a]=bnd[b]=1;bn[a].push(b);bn[b].push(a)}}
  return {n0,nv:n0+ne,faces:Uint32Array.from(nf),ne,opp,nb,bnd,bn,E:EE}}
 const SUB=mkSUB(F);
+function csr(nb,V){const off=new Int32Array(V.length+1);let m=0;for(let j=0;j<V.length;j++){m+=nb[V[j]].length;off[j+1]=m}const adj=new Int32Array(m);m=0;for(let j=0;j<V.length;j++)for(const u of nb[V[j]])adj[m++]=u;return {off,adj}}   // speed only: same neighbours, same order
 function subdivide(p,out,S_){const {ne,opp,nb,bnd,bn,E:EE,n0}=S_;
  for(let v=0;v<n0;v++){const o=v*3;if(bnd[v]&&bn[v].length===2){const [x,y]=bn[v];for(let c=0;c<3;c++)out[o+c]=.75*p[o+c]+.125*(p[x*3+c]+p[y*3+c]);continue}
   const n=nb[v].length,be=n>3?3/(8*n):3/16;for(let c=0;c<3;c++){let s=0;for(const u of nb[v])s+=p[u*3+c];out[o+c]=(1-n*be)*p[o+c]+be*s}}
@@ -225,19 +226,20 @@ function flatProfile(p){const {w,L}=SB,lm=meta.face.lm,yE=(p[lm.eL[0]*3+1]+p[lm.
  for(const v of L){const y=p[v*3+1];if(y>=yM)continue;const t=Math.min(1,(yM-y)/(yM-yC+.15*h)),lim=zR-r*t*t,z=p[v*3+2],d=(lim-z)/s,zz=d>30?z:lim-s*Math.log1p(Math.exp(d)),g=Math.max(0,lim-zz)/D,fill=(lim-zz)*Math.exp(-g*g)*(window.__PF??.4);p[v*3+2]=z+w[v]*(zz+fill-z)}}
 // bilaplacian smoothing of the patch: kills ripples but keeps the curve of the face (no flattening)
 const BS=(()=>{const nb=SUBH.nb,S=new Set();for(let v=NV;v<NH;v++){S.add(v);for(const u of nb[v])S.add(u)}return Uint32Array.from(S)})();
-function biSmooth(p){const nb=SUBH.nb,it=window.__BI??400,lam=window.__BL??.08,Lx=new Float32Array(NH*3);
- for(let r=0;r<it;r++){for(const v of BS){let x=0,y=0,z=0;for(const u of nb[v]){x+=p[u*3];y+=p[u*3+1];z+=p[u*3+2]}const n=nb[v].length;Lx[v*3]=x/n-p[v*3];Lx[v*3+1]=y/n-p[v*3+1];Lx[v*3+2]=z/n-p[v*3+2]}
-  for(let v=NV;v<NH;v++){let x=0,y=0,z=0;const N=nb[v];for(const u of N){x+=Lx[u*3];y+=Lx[u*3+1];z+=Lx[u*3+2]}const n=N.length;p[v*3]-=lam*(x/n-Lx[v*3]);p[v*3+1]-=lam*(y/n-Lx[v*3+1]);p[v*3+2]-=lam*(z/n-Lx[v*3+2])}}}
-function smoothBand(p){const {w,L}=SB,NBh=SUBH.nb,t=new Float32Array(L.length*3),it=window.__SMI??60;
- for(let r=0;r<it*2;r++){const lam=r%2?-.53:.5;for(let j=0;j<L.length;j++){const v=L[j],nb=NBh[v];let x=0,y=0,z=0;for(const u of nb){x+=p[u*3];y+=p[u*3+1];z+=p[u*3+2]}const n=nb.length,k=lam*w[v];
+const BSC=csr(SUBH.nb,BS),BPC=csr(SUBH.nb,Uint32Array.from({length:NNEW},(_,j)=>NV+j));
+function biSmooth(p){const it=window.__BI??400,lam=window.__BL??.08,Lx=new Float32Array(NH*3),o1=BSC.off,a1=BSC.adj,o2=BPC.off,a2=BPC.adj;
+ for(let r=0;r<it;r++){for(let j=0;j<BS.length;j++){const v=BS[j],a=o1[j],b=o1[j+1];let x=0,y=0,z=0;for(let e=a;e<b;e++){const u=a1[e]*3;x+=p[u];y+=p[u+1];z+=p[u+2]}const n=b-a;Lx[v*3]=x/n-p[v*3];Lx[v*3+1]=y/n-p[v*3+1];Lx[v*3+2]=z/n-p[v*3+2]}
+  for(let v=NV;v<NH;v++){const j=v-NV,a=o2[j],b=o2[j+1];let x=0,y=0,z=0;for(let e=a;e<b;e++){const u=a2[e]*3;x+=Lx[u];y+=Lx[u+1];z+=Lx[u+2]}const n=b-a;p[v*3]-=lam*(x/n-Lx[v*3]);p[v*3+1]-=lam*(y/n-Lx[v*3+1]);p[v*3+2]-=lam*(z/n-Lx[v*3+2])}}}
+function smoothBand(p){const {w,L}=SB,C=SB.C||(SB.C=csr(SUBH.nb,L)),off=C.off,adj=C.adj,t=new Float32Array(L.length*3),it=window.__SMI??60;
+ for(let r=0;r<it*2;r++){const lam=r%2?-.53:.5;for(let j=0;j<L.length;j++){const v=L[j],a=off[j],b=off[j+1];let x=0,y=0,z=0;for(let e=a;e<b;e++){const u=adj[e]*3;x+=p[u];y+=p[u+1];z+=p[u+2]}const n=b-a,k=lam*w[v];
   t[j*3]=p[v*3]+k*(x/n-p[v*3]);t[j*3+1]=p[v*3+1]+k*(y/n-p[v*3+1]);t[j*3+2]=p[v*3+2]+k*(z/n-p[v*3+2])}
   for(let j=0;j<L.length;j++){const v=L[j];p[v*3]=t[j*3];p[v*3+1]=t[j*3+1];p[v*3+2]=t[j*3+2]}}
  biSmooth(p)}
 
 function hideLayout(p){const n=NNEW,NBh=FT.NBh; {const UV=meta.face.uv,UR=meta.face.uvr,RIM=meta.face.rim,dr=new Map;const G=[[0,0,0],[0,0,0],[0,0,0]],hx=[0,0,0],hy=[0,0,0];RIM.forEach((v,k)=>{const t=[UR[k*2],UR[k*2+1],1];for(let i=0;i<3;i++){hx[i]+=t[i]*p[v*3];hy[i]+=t[i]*p[v*3+1];for(let c=0;c<3;c++)G[i][c]+=t[i]*t[c]}});
   const ax=solve(G.map(r=>[...r]),hx),ay=solve(G.map(r=>[...r]),hy);window.__AFdet=ax[0]*ay[1]-ax[1]*ay[0];const AF=(u,w)=>[ax[0]*u+ax[1]*w+ax[2],ay[0]*u+ay[1]*w+ay[2]];   // rim's overall scale/shift first (presets move it a lot), diffuse only the rest
-  RIM.forEach((v,k)=>{const q=AF(UR[k*2],UR[k*2+1]);dr.set(v,[p[v*3]-q[0],p[v*3+1]-q[1]])});   // patch layout: its own clean rest layout + harmonic follow of the rim
-  const q=new Float64Array(n*2);for(let it=0;it<(window.__HIT||300);it++)for(let j=0;j<n;j++){const nb=NBh[NV+j];let sx=0,sy=0;for(const u of nb){if(u>=NV){sx+=q[(u-NV)*2];sy+=q[(u-NV)*2+1]}else{const e=dr.get(u)||[0,0];sx+=e[0];sy+=e[1]}}q[j*2]=sx/nb.length;q[j*2+1]=sy/nb.length}
+  const DR=FT.DR||(FT.DR=new Float64Array(NV*2));RIM.forEach((v,k)=>{const q=AF(UR[k*2],UR[k*2+1]);DR[v*2]=p[v*3]-q[0];DR[v*2+1]=p[v*3+1]-q[1]});   // patch layout: its own clean rest layout + harmonic follow of the rim
+  const q=new Float64Array(n*2),po=BPC.off,pa=BPC.adj;for(let it=0;it<(window.__HIT||300);it++)for(let j=0;j<n;j++){const e0=po[j],e1=po[j+1];let sx=0,sy=0;for(let e=e0;e<e1;e++){const u=pa[e];if(u>=NV){sx+=q[(u-NV)*2];sy+=q[(u-NV)*2+1]}else{sx+=DR[u*2];sy+=DR[u*2+1]}}q[j*2]=sx/(e1-e0);q[j*2+1]=sy/(e1-e0)}
   for(let j=0;j<n;j++){const b_=AF(UV[j*2],UV[j*2+1]);p[(NV+j)*3]=b_[0]+q[j*2];p[(NV+j)*3+1]=b_[1]+q[j*2+1]}}}
 function buildW(){FT.ready=1;const q=new Float32Array(NH*3),b0=new Float32Array(N3);fullBody({},{},0,0,0,0,false,b0);q.set(b0);   // cotangent weights once, on the default full body
  const keep=window.__FK;hideLayout(q);FT.det0=Math.abs(window.__AFdet);const p=q,{NBh,Vp,inV,slot,TR,WN}=FT,n=NNEW,M=new Float64Array(NH);
@@ -264,8 +266,14 @@ function hideFace(p){const {NBh,Vp,inV,slot,TR,WN}=FT,n=NNEW,beta=window.__FB??1
   const t=Math.max(0,Math.min(1,(ye+.05*d-Y)/(ye+.05*d-yn))),sw=(.18+.16*t)*d;f+=hN*t*g(X/sw)*sb(yn-.45*d,yn,Y);   // nose wedge from the brow, fading out under the tip
   f+=hC*g(X/(.3*d))*g((Y-yc)/(.2*d))+hM*g(X/(.5*d))*g((Y-(yn+yc)/2)/(.3*d));return f};
  const r=new Float64Array(NH),y=new Float64Array(NH);
- const Lop=(src)=>{for(const v of Vp){const nb=NBh[v],w=WN.get(v);let s=0;for(let k=0;k<nb.length;k++)s+=w[k]*(src[nb[k]]-src[v]);r[v]=s/M[v]}};
- const LtI=(out)=>{for(let j=0;j<n;j++){const i=NV+j,nb=NBh[i],w=WN.get(i);let s=0,ws=0;for(let k=0;k<nb.length;k++){const u=nb[k];ws+=w[k];if(inV[u])s+=WN.get(u)[slot.get(u*NH+i)]*r[u]}out[j]=s-ws*r[i]}};
+ const G=FT.G||(FT.G=(()=>{const Lo=new Int32Array(Vp.length+1);let m=0;Vp.forEach((v,j)=>{m+=NBh[v].length;Lo[j+1]=m});const La=new Int32Array(m),Lw=new Float64Array(m);m=0;
+   Vp.forEach(v=>{const nb=NBh[v],w=WN.get(v);for(let k=0;k<nb.length;k++){La[m]=nb[k];Lw[m++]=w[k]}});
+   const To=new Int32Array(n+1);m=0;for(let j=0;j<n;j++){m+=NBh[NV+j].length;To[j+1]=m}const Ta=new Int32Array(m),Tw=new Float64Array(m),Tb=new Float64Array(m),Tin=new Uint8Array(m);m=0;
+   for(let j=0;j<n;j++){const i=NV+j,nb=NBh[i],w=WN.get(i);for(let k=0;k<nb.length;k++){const u=nb[k];Ta[m]=u;Tw[m]=w[k];if(inV[u]){Tin[m]=1;Tb[m]=WN.get(u)[slot.get(u*NH+i)]}m++}}
+   return {Lo,La,Lw,To,Ta,Tw,Tb,Tin}})());   // speed only: the same weights in flat arrays, read in the same order
+ const {Lo,La,Lw,To,Ta,Tw,Tb,Tin}=G;
+ const Lop=(src)=>{for(let j=0;j<Vp.length;j++){const v=Vp[j],a=Lo[j],b=Lo[j+1];let s=0;for(let e=a;e<b;e++)s+=Lw[e]*(src[La[e]]-src[v]);r[v]=s/M[v]}};
+ const LtI=(out)=>{for(let j=0;j<n;j++){const i=NV+j,a=To[j],b=To[j+1];let s=0,ws=0;for(let e=a;e<b;e++){ws+=Tw[e];if(Tin[e])s+=Tb[e]*r[Ta[e]]}out[j]=s-ws*r[i]}};
  const kap=window.__FK??1.5,MU=new Float64Array(n);for(let j=0;j<n;j++)MU[j]=kap*10/M[NV+j];   // soft pull toward the target surface, bending-limited, rim held exactly
  const A=(z,out)=>{y.fill(0);for(let j=0;j<n;j++)y[NV+j]=z[j];Lop(y);LtI(out);for(let j=0;j<n;j++)out[j]+=MU[j]*z[j]};
  const res=new Float64Array(n),pp=new Float64Array(n),Ap=new Float64Array(n),x=new Float64Array(n),b=new Float64Array(n),PZ=new Float64Array(n);

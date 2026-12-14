@@ -4,14 +4,16 @@
 # Changes: debug knobs read from a private object (window.__* -> KN.__*, all unset = sandbox defaults); st.mode -> MODE.
 import sys,re
 src,out=sys.argv[1:3];L=open(src,encoding='utf-8').read().split('\n')
+def at(start):   # 1-based line number of the one line that starts with `start`
+  hits=[i+1 for i,l in enumerate(L) if l.startswith(start)]
+  if len(hits)!=1:sys.exit(f'marker {start!r} found {len(hits)} times')
+  return hits[0]
 def ln(a,b=None):return L[a-1:(b or a)]
-def check(n,start):
-  if not L[n-1].startswith(start):sys.exit(f'line {n} moved: expected {start!r}, got {L[n-1][:60]!r}')
-for n,s in [(68,'const arr='),(100,' for(let v=0;v<NV;v++){const o=v*3;out[o]=t[o]'),(102,'const DEF='),(108,'const pos='),(111,'const DROP='),(112,'const NNEW='),
-  (120,'const BUSTCAP='),(124,'function weights()'),(126,'const HD='),(189,'window.__geoH'),(190,'function solve('),(280,'function fullBody('),(283,' if(mode)applyPreset'),(324,'const SEC=')]:check(n,s)
-l112=L[111].replace(',gH=mk(NH,FH),gFH=mk(SUBH.nv,SUBH.faces)','')
-assert 'mk(' not in l112
-eng=ln(68,100)+ln(102)+ln(108)+ln(111)+[l112]+ln(117,123)+ln(125,188)+ln(190,283)+ln(324)
+nn=at('const NNEW=');l_nnew=L[nn-1].replace(',gH=mk(NH,FH),gFH=mk(SUBH.nv,SUBH.faces)','')
+assert 'mk(' not in l_nnew
+eng=(ln(at('const arr='),at('window.__anny=')-1)+ln(at('const DEF='))+ln(at('const pos='))+ln(at('const DROP='))+[l_nnew]
+  +ln(at('// weights'),at('function weights()')-1)+ln(at('function weights()')+1,at('window.__geoH')-1)
+  +ln(at('function solve('),at('function build(){')-1)+ln(at('const SEC=')))
 body='\n'.join(eng)
 body=body.replace('window.__','KN.__');body=re.sub(r'\bst\.mode\b','MODE',body)
 for bad in (r'\bwindow\.',r'\bdocument\b',r'\bTHREE\b',r'\$\(',r'\bst\.'):
