@@ -51,3 +51,15 @@ This checks whether the faceless, per-mode Anny body poses in the real app.
 Result (13 Dec 2026):
 - The app recognises the rig in every mode ("game-engine rig", no missing joints) and poses with no errors.
 - In the hardest pose (arms straight up), 0.83% of triangles have an edge stretched over 2x, against 0.66% for the current live model, in the same places.
+
+## Web packing (`pipeline/pack.py`, `web/annypack.js`)
+
+`pack.py SANDBOX_DIR RIG_NPZ OUT_DIR` turns `sandbox/body.txt` + `meta.json` (9.3 MB) into gzipped binaries the site can load (6.0 MB):
+
+- `body.<hash>.bin.gz`: the body data.
+- `meta.<hash>.bin.gz`: a JSON header plus typed arrays. It also carries the posing rig from `spike/rig_ge.npz` (bone names, parents, skin weights, joint regressors).
+- `manifest.json`: names the current files. The hashed names let browsers cache them forever. Only the manifest is re-checked.
+
+`annypack.js` loads them in the browser (`loadAnnyPack(dir)`, with download progress), unzipping with `DecompressionStream`.
+
+The output lives in `assets/anny/`. `tests/t_pack.js URL PREFIX` exports every mode. On 14 Dec 2026, the packed sandbox gave bit-identical meshes to the original in all six modes, with no page errors.
