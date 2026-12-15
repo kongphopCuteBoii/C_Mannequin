@@ -2,7 +2,7 @@
 
 **A free, browser-based 3D mannequin for digital artists.**
 
-Posing tools shouldn't live behind a paywall. Figure-reference apps and the 3D helpers built into paid painting software are the things people on every drawing forum say they *need* — and they're locked behind subscriptions. This project is the other option: open the page, pose a figure, save your reference. No account, no install, no subscription.
+Posing tools shouldn't live behind a paywall. Figure-reference apps and the 3D helpers built into paid painting software are the things people on every drawing forum say they *need*, and yet they're locked behind subscriptions. This project is the other option: open the page, pose a figure, save your reference. No account, no install, no subscription.
 
 > Work in progress, built in spare time. Don't judge it by its current state.
 
