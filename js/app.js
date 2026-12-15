@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ANNY_DIR } from './config.js';
-import { createAnny } from './anny.js';
+import { createAnnyClient } from './annyclient.js';
 import { tr } from './translations.js';
 import { initWelcome } from './welcome.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -439,8 +439,8 @@ async function loadHuman(src){
       const loader=new GLTFLoader(),g1=await new Promise((res,rej)=>src.file.arrayBuffer().then(b=>loader.parse(b,'',res,rej)));
       HUM.A=null;setupHuman(g1);
     }else{
-      if(!ANNY)ANNY=await createAnny(ANNY_DIR,b=>setStat(`Loading body data… ${(b/1048576).toFixed(1)} MB`));
-      annySetup();
+      if(!ANNY)ANNY=await createAnnyClient(ANNY_DIR,b=>setStat(`Loading body data… ${(b/1048576).toFixed(1)} MB`));
+      const inp=annyInput();annySetup(await ANNY.build(inp),inp);
     }
   }catch(err){console.error(err);setStat('Could not load the model: '+(err.message||err)+'. Check the console (F12).',true)}
   HUM.loading=false;
@@ -449,10 +449,9 @@ async function loadHuman(src){
 function annyInput(){
   const A=ANNY,ph={...A.DEF},loc={};
   for(const k of A.PH)if(k in hm)ph[k]=hm[k];
-  ph.age=A.yearsToAge(clamp(hm.age,18,90));
   for(const k of A.CK)loc[k]=hm[k]||0;
   for(const e of A.SEC){const v=!HEADG.test(e.group)&&hx[e.label];if(v)for(const key of e.keys)loc[key]=v}
-  return {ph,loc,bust:hm.bust,waist:hm.waist,cm:0,mode:hm.mode|0};
+  return {ph,loc,bust:hm.bust,waist:hm.waist,cm:0,mode:hm.mode|0,ageYears:clamp(hm.age,18,90)};
 }
 function annyScene(A,B){
   const root=new THREE.Group(),J=B.joints,bones=A.labels.map((n,i)=>{const b=new THREE.Bone();b.name=n;return b});
@@ -467,18 +466,26 @@ function annyScene(A,B){
   return {scene:root};
 }
 // a new build: new skeleton proportions (mode change, or first load). Slider moves within a mode only re-shape (see buildRest).
-function annySetup(){
-  const r=rootState(),B=ANNY.build(annyInput());
-  HUM.A={mode:hm.mode|0,B,J0:B.joints,key:JSON.stringify(annyInput())};
+function annySetup(B,inp){
+  const r=rootState();
+  HUM.A={mode:inp.mode,B,J0:B.joints,key:JSON.stringify(inp),rad:null};
   setupHuman(annyScene(ANNY,B));setRoot(r);applyAll();
+}
+// Bodies are built in the background (worker). One request at a time; when it lands, the latest slider state is compared again,
+// so a fast drag never queues up stale builds.
+function annyRequest(){
+  const A0=HUM.A;if(!A0||A0.busy)return;
+  const inp=annyInput(),key=JSON.stringify(inp);if(key===A0.key)return;
+  A0.busy=true;
+  ANNY.build(inp).then(B=>{
+    A0.busy=false;if(HUM.A!==A0)return;   // a different model was loaded meanwhile
+    if(inp.mode!==A0.mode){annySetup(B,inp);if(opts.mode==='human')frame();return}
+    A0.B=B;A0.key=key;A0.rad=null;applyAll();
+  },err=>{A0.busy=false;console.error(err);setStat('Could not build the body: '+(err.message||err),true)});
 }
 function applyMorphs(){
   if(!HUM.ready)return;
-  if(HUM.A&&ANNY){
-    if((hm.mode|0)!==HUM.A.mode){annySetup();return}
-    const inp=annyInput(),key=JSON.stringify(inp);
-    if(key!==HUM.A.key){HUM.A.key=key;HUM.A.B=ANNY.build(inp)}
-  }
+  if(HUM.A&&ANNY)annyRequest();
   buildRest();
 }
 function mkPart(sm,mapB,qs){
@@ -595,7 +602,7 @@ function annyRest(bp){
   HUM.B.forEach((b,i)=>{const j=ix[i]*3;Wn[i].copy(HUM.W0[i]);const e=Wn[i].elements;e[12]+=J[j]-J0[j];e[13]+=J[j+1]-J0[j+1];e[14]+=J[j+2]-J0[j+2];Bi[i].copy(Wn[i]).invert()});
   HUM.B.forEach((b,i)=>{const pi=HUM.hb.get(b.parent),inv=pi!==undefined?Bi[pi]:HUM.pinv[i];b.position.setFromMatrixPosition(Wn[i]).applyMatrix4(inv)});
   const sc=hum.scale.x;HUM.height=B.height*sc;HUM.headH=B.height/B.heads*sc;
-  A.rad=annyRadii(A);
+  A.rad=null;   // pose-guard sizes: measured when the guard next needs them
   HUM.dirtySkin=true;HUM.eggDirty=true;
 }
 /* Pose-guard sizes for the Anny body: measured from the real mesh, so each heads-tall build (and every slider) gets its own limb and head thickness.
@@ -624,14 +631,15 @@ function skinNow(){
   if(!HUM.ready||!HUM.dirtySkin)return;
   HUM.dirtySkin=false;
   const Hi=new THREE.Matrix4().copy(hum.matrixWorld).invert(),T=new THREE.Matrix4();
-  const ME=HUM.B.map((b,i)=>T.multiplyMatrices(Hi,b.matrixWorld).multiply(HUM.Bi[i]).elements.slice());
+  const nb=HUM.B.length,M=HUM.ME&&HUM.ME.length===nb*16?HUM.ME:(HUM.ME=new Float64Array(nb*16));   // flat bone matrices: no per-vertex array hops
+  for(let i=0;i<nb;i++)M.set(T.multiplyMatrices(Hi,HUM.B[i].matrixWorld).multiply(HUM.Bi[i]).elements,i*16);
   for(const PT of HUM.parts){
     const r=PT.rest,o=PT.out,ix=PT.idx,wt=PT.wt;
     for(let v=0,n=PT.n;v<n;v++){
       const x=r[v*3],y=r[v*3+1],z=r[v*3+2];let X=0,Y=0,Z=0;
       for(let q=0;q<4;q++){
-        const w=wt[v*4+q];if(w===0)continue;const e=ME[ix[v*4+q]];
-        X+=w*(e[0]*x+e[4]*y+e[8]*z+e[12]);Y+=w*(e[1]*x+e[5]*y+e[9]*z+e[13]);Z+=w*(e[2]*x+e[6]*y+e[10]*z+e[14]);
+        const w=wt[v*4+q];if(w===0)continue;const e=ix[v*4+q]*16;
+        X+=w*(M[e]*x+M[e+4]*y+M[e+8]*z+M[e+12]);Y+=w*(M[e+1]*x+M[e+5]*y+M[e+9]*z+M[e+13]);Z+=w*(M[e+2]*x+M[e+6]*y+M[e+10]*z+M[e+14]);
       }
       o[v*3]=X;o[v*3+1]=Y;o[v*3+2]=Z;
     }
@@ -998,17 +1006,23 @@ function updateHumanUI(){
   document.querySelectorAll('#humModes button').forEach(b=>b.classList.toggle('on',HMODES[b.textContent]===(hm.mode|0)));
 }
 // Anny's detailed body sliders (face ones are left out: the head is a sculpt)
+let MUI=null;   // label -> slider handle of the built #mlist, so syncUI can just set values
+function syncMorphList(){
+  if(MUI&&HUM.A&&MUI.A===HUM.A.mode){for(const k in MUI.s)MUI.s[k].set(hx[k]||0);return}
+  renderMorphList();
+}
 function renderMorphList(){
-  const box=$('#mlist');box.innerHTML='';
+  const box=$('#mlist');box.innerHTML='';MUI=null;
   if(!ANNY||!HUM.A){box.textContent=tr('Load the built-in model first.');return}
-  const q=($('#mfilter').value||'').toLowerCase().trim().split(/\s+/).filter(Boolean);let g='';
+  const q=($('#mfilter').value||'').toLowerCase().trim().split(/\s+/).filter(Boolean),S={};let g='';
   for(const e of ANNY.SEC){
     if(HEADG.test(e.group))continue;
     const hay=(e.label+' '+e.group+' '+e.neg+' '+e.pos).toLowerCase();if(q.some(w=>!hay.includes(w)))continue;
     if(e.group!==g){g=e.group;const h=document.createElement('h3');h.textContent=g;box.appendChild(h)}
-    slider(box,{label:e.label,min:-1,max:1,step:.01,value:hx[e.label]||0,def:0,lo:e.neg,hi:e.pos,
+    S[e.label]=slider(box,{label:e.label,min:-1,max:1,step:.01,value:hx[e.label]||0,def:0,lo:e.neg,hi:e.pos,
       onInput:v=>{if(v)hx[e.label]=v;else delete hx[e.label];rebuildSoon()},onChange:commit});
   }
+  if(!q.length)MUI={A:HUM.A.mode,s:S};
   if(!box.children.length)box.textContent=tr('No match.');
 }
 
@@ -1116,7 +1130,7 @@ function buildViewUI(){
 function syncUI(){
   for(const k in bodyUI)bodyUI[k].set(body[k]);
   for(const k in humUI)humUI[k].set(hm[k]);
-  renderJoint();renderMorphList();
+  renderJoint();syncMorphList();
 }
 
 /* ---------- camera ---------- */
@@ -1202,7 +1216,7 @@ function segDist(p1,q1,p2,q2){
 }
 function collisionE(){
   const H=curHeight(),J=jpos,mid=(a,b,f)=>a.clone().lerp(b,f);
-  const R=HUM.A&&HUM.A.rad,rr=(k,f)=>R?R[k]:f*H;   // Anny: measured thickness of this very body; otherwise fractions of height
+  const R=HUM.A&&(HUM.A.rad||(HUM.A.rad=annyRadii(HUM.A))),rr=(k,f)=>R?R[k]:f*H;   // Anny: measured thickness of this very body; otherwise fractions of height
   const torso={a:J('pelvis'),b:J('neck'),r:rr('torso',.07)};
   const hd=J('head'),hc=hd.clone().lerp(effHead(),.7),head={a:hc,b:hc,r:rr('head',.06)};
   const arm={},leg={};
