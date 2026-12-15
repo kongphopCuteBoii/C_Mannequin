@@ -8,36 +8,6 @@ Posing tools shouldn't live behind a paywall. Figure-reference apps and the 3D h
 
 **Live:** https://kongphopcuteboii.github.io/C_Mannequin
 
-## What it does
-
-- **Two figures** — a procedural artist's *Mannequin* with body presets and proportion sliders, and a realistic *Human* built on [Anny](https://github.com/naver/anny): body sliders, presets, and stylised builds from 2 to 6 heads tall, each with its own sculpted head.
-- **Posing** — drag the joint dots on the figure, use the rotation gizmo, or use per-joint sliders. Left/right mirroring, copy side-to-side, random pose, undo/redo, and a *pose guard* that keeps joints within human limits.
-- **Hands and feet** — wrist bend, forearm twist, finger curl and ankle controls.
-- **Import mocap poses (`.bvh`)** — drop in a BVH file (or paste a link) and the figure is retargeted onto it, including hand and foot orientation. Tested with MakeHuman-style skeletons; rigs without finger or toe joints still work, they just skip those parts.
-- **Props** — chair, stool, bench, table, box, steps, wall and more, with snapping.
-- **Camera & look** — front/side/back/3-4/top views, adjustable field of view, three shading styles, head-unit ruler, floor grid, light controls, light/dark theme.
-- **Your work stays yours** — save poses, body configs and whole projects in the browser or as plain files; export a PNG or a GLB.
-- **English and Thai** interface.
-
-## Running it
-
-It is a static site with no build step. Any static file server works:
-
-```bash
-python3 -m http.server 8000
-# then open http://localhost:8000
-```
-
-Three.js is loaded from a CDN, so it needs an internet connection. The *Human* body data (about 6 MB) is part of the site, in `assets/anny/`.
-
-## For developers
-
-- `js/app.js` — the whole app: scene, rig, IK, pose guard, BVH import, UI.
-- `js/translations.js` — Thai strings (keyed by the English text) and status-message patterns.
-- `js/anny.js` — the *Human* body engine (generated; see `tools/anny/README.md`), `js/annypack.js` its data loader, `js/config.js` where the data lives.
-- `tools/anny/` — how the *Human* body data, heads and rig were made, with the tests.
-- Open the page with **`?bvhdebug`** to draw the BVH retargeting skeleton over the figure (useful when a mocap file imports wrongly).
-
 ## Credits and licences
 
 - [Three.js](https://threejs.org/) (MIT).
