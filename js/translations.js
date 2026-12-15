@@ -94,11 +94,32 @@ const TH={
 'Could not read that BVH (':'อ่านไฟล์ BVH ไม่สำเร็จ (','poses added.':' Pose ถูกเพิ่มแล้ว','Project opened: ':'เปิด Project แล้ว: ','Body config applied: ':'นำ Body config มาใช้แล้ว: ',
 'No joint':'ไม่มีข้อต่อ','Load / import pose':'โหลด / Import Pose','Save this pose to library':'บันทึก Pose นี้เข้าคลัง','Delete':'ลบ','start':'เริ่ม','end':'จบ'
 };
+/* Anny human model (built-in): sliders, builds, detailed sliders */
+Object.assign(TH,{
+'Age (years)':'อายุ (ปี)','Weight':'น้ำหนัก','Buttocks':'ก้น','Cup size':'ขนาดคัพ','African':'แอฟริกัน','Asian':'เอเชียน','Caucasian':'คอเคเซียน','Ancestry mix':'สัดส่วนเชื้อสาย',
+'Heads tall':'สูงกี่หัว','Realistic':'สมจริง','6 heads':'6 หัว','5 heads':'5 หัว','4 heads':'4 หัว','3 heads':'3 หัว','2 heads':'2 หัว',
+'Detailed body sliders':'Slider รูปร่างแบบละเอียด','filter…':'ค้นหา…','smaller':'เล็กลง','fuller':'อวบขึ้น',
+'Credits':'เครดิต','Head sculpts: Cucumb3r.':'ปั้นศีรษะ: Cucumb3r','Only for the built-in model':'ใช้ได้กับโมเดลในตัวเท่านั้น','Set by the heads-tall build':'ถูกกำหนดโดยสัดส่วนสูงกี่หัว',
+'Load the built-in model first.':'โหลดโมเดลในตัวก่อน','No match.':'ไม่พบรายการ',
+'Load your own rigged .glb? It must use the MakeHuman game-engine or default skeleton. Calibration (size, joints, weights) is entirely up to you, and the body sliders only shape the built-in model.':'โหลดไฟล์ .glb ที่ผูกโครงกระดูกของคุณเอง? ต้องใช้ skeleton แบบ MakeHuman game-engine หรือ default การปรับเทียบทั้งหมด (ขนาด ข้อต่อ น้ำหนักการผูกผิว) เป็นความรับผิดชอบของคุณเอง และ Slider รูปร่างใช้ได้กับโมเดลในตัวเท่านั้น',
+'Torso':'ลำตัว','Breast':'หน้าอก','Hips & buttocks':'สะโพกและก้น','Legs':'ขา','Feet':'เท้า','Arms':'แขน','Hands':'มือ',
+'V-shape (shoulders vs waist)':'รูปตัววี (ไหล่เทียบเอว)','Torso width':'ความกว้างลำตัว','Torso depth':'ความหนาลำตัว','Torso height (scale)':'ความสูงลำตัว (สเกล)','Pectorals':'กล้ามอก','Lats (back width)':'กล้ามหลัง (ความกว้างหลัง)','Front chest width':'ความกว้างอกด้านหน้า','Underbust / ribcage girth':'รอบใต้อก / ซี่โครง','Waist girth (Anny)':'รอบเอว (Anny)','Back length (nape to waist)':'ความยาวหลัง (ต้นคอถึงเอว)','Waist-to-hip length':'ระยะเอวถึงสะโพก','Stomach tone':'ความกระชับหน้าท้อง','Pregnancy':'ท้อง','Navel':'สะดือ','Navel height':'ตำแหน่งสะดือ','Crotch bulge':'ส่วนนูนหว่างขา','Torso position (back/forward)':'ตำแหน่งลำตัว (หลัง/หน้า)','Torso position (down/up)':'ตำแหน่งลำตัว (ล่าง/บน)','Torso shift (side)':'ลำตัวเลื่อน (ด้านข้าง)',
+'Breast pointiness':'ความแหลมของหน้าอก','Nipple projection':'ความนูนของหัวนม','Areola size':'ขนาดลานนม','Breast spacing':'ระยะห่างหน้าอก','Breast fullness (low/high)':'ความอวบหน้าอก (ล่าง/บน)','Breast height':'ตำแหน่งหน้าอก','Bust girth':'รอบอก',
+'Buttocks volume':'ปริมาตรก้น','Hip shift (side)':'สะโพกเลื่อน (ด้านข้าง)','Hip width':'ความกว้างสะโพก','Hip depth':'ความหนาสะโพก','Waistline height':'ระดับเอว','Hip position (back/forward)':'ตำแหน่งสะโพก (หลัง/หน้า)','Hip height (scale)':'ความสูงสะโพก (สเกล)','Hip position (down/up)':'ตำแหน่งสะโพก (ล่าง/บน)','Pelvis & glute tone':'ความกระชับเชิงกรานและก้น','Hip girth':'รอบสะโพก',
+'Calf girth':'รอบน่อง','Shin length':'ความยาวหน้าแข้ง','Thigh fat':'ไขมันต้นขา','Calf muscle':'กล้ามน่อง','Knock-knee / bow-leg':'เข่าชิด / ขาโก่ง','Calf depth':'ความหนาน่อง','Lower leg length (scale)':'ความยาวขาท่อนล่าง (สเกล)','Thigh depth':'ความหนาต้นขา','Thigh width':'ความกว้างต้นขา','Upper leg length':'ความยาวขาท่อนบน','Calf fat':'ไขมันน่อง','Calf width':'ความกว้างน่อง','Lower leg length':'ความยาวขาท่อนล่าง','Thigh length':'ความยาวต้นขา','Thigh muscle':'กล้ามต้นขา','Knee girth':'รอบเข่า','Thigh girth':'รอบต้นขา','Thigh length (scale)':'ความยาวต้นขา (สเกล)',
+'Foot width':'ความกว้างเท้า','Foot position (in/out)':'ตำแหน่งเท้า (เข้า/ออก)','Foot height':'ความสูงเท้า','Foot position (back/forward)':'ตำแหน่งเท้า (หลัง/หน้า)','Foot length':'ความยาวเท้า','Foot size':'ขนาดเท้า','Foot position (up/down)':'ตำแหน่งเท้า (บน/ล่าง)','Ankle girth':'รอบข้อเท้า',
+'Forearm depth':'ความหนาแขนท่อนล่าง','Upper arm width':'ความกว้างต้นแขน','Upper arm fat':'ไขมันต้นแขน','Upper arm length':'ความยาวต้นแขน','Forearm fat':'ไขมันแขนท่อนล่าง','Forearm width':'ความกว้างแขนท่อนล่าง','Forearm muscle':'กล้ามแขนท่อนล่าง','Deltoid (shoulder muscle)':'กล้ามไหล่','Upper arm girth':'รอบต้นแขน','Upper arm depth':'ความหนาต้นแขน','Forearm length (scale)':'ความยาวแขนท่อนล่าง (สเกล)','Forearm length':'ความยาวแขนท่อนล่าง','Biceps & triceps':'กล้ามแขนหน้าและหลัง','Upper arm length (scale)':'ความยาวต้นแขน (สเกล)',
+'Hand position':'ตำแหน่งมือ','Finger length':'ความยาวนิ้ว','Hand size':'ขนาดมือ','Finger thickness':'ความหนานิ้ว','Finger spread':'การกางนิ้ว','Wrist girth':'รอบข้อมือ',
+'bigger':'ใหญ่ขึ้น','bow-legged':'ขาโก่ง','closer':'ชิดขึ้น','deeper':'หนาขึ้น','fatter':'อวบขึ้น','firmer':'แน่นขึ้น','flatter':'แบนขึ้น','fuller above':'อวบด้านบน','fuller below':'อวบด้านล่าง','inny':'สะดือบุ๋ม','knock-kneed':'เข่าชิด','larger':'ใหญ่ขึ้น','leaner':'ผอมขึ้น','less':'น้อยลง','longer':'ยาวขึ้น','more':'มากขึ้น','narrower':'แคบลง','outy':'สะดือโปน','pointier':'แหลมขึ้น','rounder':'กลมขึ้น','shallower':'บางลง','softer':'นุ่มขึ้น','thicker':'หนาขึ้น','thinner':'บางลง','wider':'กว้างขึ้น','wider apart':'ห่างขึ้น'
+});
 const TXR=[
  [/^(.+) — (left|right)$/,(m,a,side)=>`${tr(a)} — ${side==='left'?'ซ้าย':'ขวา'}`],
  [/^Selected: (.+)$/,(m,a)=>`เลือกอยู่: ${tr(a)}`],
  [/^Mocap frame \(of (\d+)\)$/,(m,n)=>`Mocap frame (จาก ${n})`],
  [/^≈ ([\d.]+) heads tall · (\d+) cm$/,(m,a,b)=>`สูงประมาณ ${a} หัว · ${b} ซม.`],
+  [/^Ready · Anny · (.+) · (\d+) vertices$/,(m,mode,n)=>`พร้อมใช้งาน · Anny · ${TH[mode]||mode} · ${n} จุดยอด`],
+ [/^Ready · your file · (.+) · (\d+) vertices\. The body sliders only shape the built-in model\.$/,(m,rig,n)=>`พร้อมใช้งาน · ไฟล์ของคุณ · ${rig} · ${n} จุดยอด Slider รูปร่างใช้ได้กับโมเดลในตัวเท่านั้น`],
+ [/^Loading body data… ([\d.]+) MB$/,(m,a)=>`กำลังโหลดข้อมูลรูปร่าง… ${a} MB`],
  [/^Ready · (.+) · (\d+)\/(\d+) morph sliders matched \(\+(\d+) procedural\) · (\d+) morphs · (\d+) vertices$/,(m,rig,a,b,p,c,d)=>`พร้อมใช้งาน · Rig: ${rig} · จับคู่ Slider จาก Morph ได้ ${a}/${b} รายการ (+ คำนวณเอง ${p} รายการ) · Morph ${c} รายการ · ${d} vertices`],
  [/^Model loaded, but its skeleton was not recognised(.*)$/,(m,detail)=>`โหลดโมเดลแล้ว แต่ยังไม่รู้จัก skeleton${detail} จึงใช้การจัด Pose ไม่ได้ ดูรายละเอียดใน Console (F12)`],
  [/^Could not load the model: (.*)\. Check the console \(F12\), or use "Load \.glb file…"\.$/,(m,detail)=>`โหลดโมเดลไม่สำเร็จ: ${detail} ดูรายละเอียดใน Console (F12) หรือลองใช้ “โหลดไฟล์ .glb…”`],
