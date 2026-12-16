@@ -1,4 +1,4 @@
-# CuteBoii's Mannequin
+# C's Mannequin
 
 **A free, browser-based 3D mannequin for digital artists.**
 
@@ -16,9 +16,3 @@ Posing tools shouldn't live behind a paywall. Figure-reference apps and the 3D h
 - The shape reference for the *Buttocks*, *Thigh fullness* and *Thigh back fullness* sliders is ["Outis - Limbus Company bikini"](https://skfb.ly/pNwRX) by lawlietrecluze, licensed under [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/). Only body-shape differences were learned from it.
 - The head sculpts for every build are by Cucumb3r.
 - Sample poses used while testing the BVH importer come from the MakeHuman community; they are not included in this repository.
-
-_Licence for this project's own code: not chosen yet._
-
----
-
-*An independent creative tool built to make posing more accessible.*
